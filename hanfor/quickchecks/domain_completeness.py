@@ -23,13 +23,15 @@ class DomainCompletenessOutcome:
 @DatabaseField("var", str)
 @DatabaseField("outcome", str)
 @DatabaseField("message", str)
+@DatabaseField("gap", str)
 class DomainCompletenessCheck:
     var: str
     outcome: str
     message: str
+    gap: str
 
 class DomainCompleteness:
-    """Checks requirements for domain completeness as stated in the report for Metarequirements"""
+    """Checks requirements for domain completeness as defined in the report for Metarequirements"""
 
     CHECK_ID = "domain_completeness"
 
@@ -41,26 +43,38 @@ class DomainCompleteness:
     def run(self) -> None:
         pass
 
-    def completeness_check(self) -> None:
+    def completeness_check(self, term: FNode, variable: FNode, env_assumption: FNode, hanfor_var: Variable) -> DomainCompletenessCheck:
+        with self._smt_env.factory.get_solver(name=SOLVER_NAME, logic=LOGIC) as solver:
+            formula = self._fmgr.And(self._fmgr.Not(term), env_assumption)
+            if (solver.is_sat(formula)):
+                if variable in self._smt_env.fvo.get_free_variables(env_assumption):
+                    outcome = DomainCompletenessOutcome.INCOMPLETE
+                else:
+                    outcome = DomainCompletenessOutcome.INCOMPLETE_UNCONSTRAINT
+                return DomainCompletenessCheck(hanfor_var.name, outcome)
+        return DomainCompletenessCheck(hanfor_var.name, DomainCompletenessOutcome.COMPLETE)
+
+    def get_gap(self) -> None:
+        """Returns every value that is not accessed in requirements (case INCOMPLETE)"""
         pass
 
-    def projection(self, node: FNode, variable: FNode, negation=False) -> FNode:
+    def project(self, node: FNode, variable: FNode, negation=False) -> FNode:
         if node.is_and():
-            children = [self.projection(child, variable, negation) for child in node.args()]
+            children = [self.project(child, variable, negation) for child in node.args()]
             if negation:
                 return self._fmgr.Or(children)
             else:
                 return self._fmgr.And(children)
         if node.is_or():
-            children = [self.projection(child, variable, negation) for child in node.args()]
+            children = [self.project(child, variable, negation) for child in node.args()]
             if negation:
                 return self._fmgr.And(children)
             else:
                 return self._fmgr.Or(children)
         if node.is_not():
-            return self.projection(node.arg(0), variable, not negation)
+            return self.project(node.arg(0), variable, not negation)
         if node.is_implies():
-            return self.projection(self._fmgr.Or(self._fmgr.Not(node.arg(0)), node.arg(1)), variable, negation)
+            return self.project(self._fmgr.Or(self._fmgr.Not(node.arg(0)), node.arg(1)), variable, negation)
         if variable not in self._smt_env.fvo.get_free_variables(node):
             return self._fmgr.TRUE()
         # atom
@@ -69,8 +83,8 @@ class DomainCompleteness:
         else:
             return node
 
-    def project(self, node: FNode, variable: FNode) -> FNode:
-        return self._smt_env.simplifier.simplify(self.projection(node, variable))
+    def projection(self, node: FNode, variable: FNode) -> FNode:
+        return self._smt_env.simplifier.simplify(self.project(node, variable))
 
     def extract_observables(self, requirements: list[Requirement], smt_transformer: BoogiePysmtTransformer) -> list:
         assumptions = []
