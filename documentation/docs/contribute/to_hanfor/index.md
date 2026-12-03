@@ -31,10 +31,27 @@ Note, that _webpack_ has to be executed after changing in the frontend.
 
 - Install [Node.js](https://nodejs.org/en/) on your machine (in order to be able to execute JavaScript code).
 - Run the package manager [npm](https://www.npmjs.com/) (part of the _Node.js_ installation) to install webpack.
-
+- Install all packages with the pinned version (version contained in `package-lock.json`)
 ```sh
-npm install --save-dev webpack
+cd static
+npm ci
 ```
+
+#### Managing frontend dependencies
+
+Only use the following commands if you intend to change the dependencies.
+They update the `package-lock.json`, which has to be committed together with `package.json`.
+
+| Task | Command |
+|---|---|
+| Add a library that ends up in the browser bundle | `npm install <package>` |
+| Add a build tool (loader, plugin, ...) | `npm install --save-dev <package>` |
+| Remove a package | `npm uninstall <package>` |
+| Update all packages within the version ranges of `package.json` | `npm update` |
+| Sync `package-lock.json` after editing `package.json` by hand | `npm install` |
+
+Major version upgrades are not done by `npm update`; change the version range in `package.json`
+and run `npm install` instead.
 
 ## Build and Run
 

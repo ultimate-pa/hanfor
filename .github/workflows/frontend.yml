@@ -22,7 +22,7 @@ jobs:
     - name: Build static content
       working-directory: hanfor/static
       run: |
-        npm install
+        npm ci
         npm run build
     - name: Install dependencies
       run: |

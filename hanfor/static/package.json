@@ -22,8 +22,6 @@
     "chart.js": "^4.5.1",
     "chartjs-plugin-annotation": "^3.1.0",
     "cytoscape": "^3.34.0",
-    "cytoscape-cola": "^2.5.1",
-    "cytoscape-euler": "^1.2.4",
     "cytoscape-fcose": "^2.2.0",
     "datatables.net-bs5": "^2.3.8",
     "datatables.net-colreorder-bs5": "^2.1.2",
@@ -35,16 +33,11 @@
     "jquery": "^3.7.1",
     "jquery-sortablejs": "^1.0.1",
     "jquery-ui": "^1.14.2",
-    "js-cookie": "^3.0.8",
     "marked": "^18.0.7",
     "mustache": "^4.2.0",
-    "npm-clean": "^1.0.3",
-    "sass": "^1.101.3",
-    "sass-loader": "^17.0.0",
     "socket.io-client": "^4.8.3",
     "sortablejs": "^1.15.7",
-    "uuid": "^14.0.1",
-    "yargs": "^18.0.0"
+    "uuid": "^14.0.1"
   },
   "devDependencies": {
     "autoprefixer": "^10.5.4",
