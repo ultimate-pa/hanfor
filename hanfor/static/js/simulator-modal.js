@@ -1,4 +1,3 @@
-require('../css/simulator-modal.css')
 const {Modal} = require('bootstrap')
 const {Chart, registerables} = require('chart.js')
 const annotationPlugin = require('chartjs-plugin-annotation')

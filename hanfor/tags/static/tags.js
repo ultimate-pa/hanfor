@@ -2,19 +2,17 @@ require("gasparesganga-jquery-loading-overlay")
 const { Modal } = require("bootstrap")
 require("datatables.net-bs5")
 require("datatables.net-colreorder-bs5")
-require("datatables.net-colresize-unofficial")
-require("datatables.net-colresize-unofficial/jquery.dataTables.colResize.css")
 require("jquery-ui/ui/widgets/autocomplete")
 require("../../static/js/bootstrap-tokenfield.js")
 require("jquery-ui/ui/effects/effect-highlight")
 require("awesomplete")
-require("awesomplete/awesomplete.css")
 require("../../static/js/bootstrap-confirm-button")
 
 const autosize = require("autosize/dist/autosize")
 const { SearchNode } = require("../../static/js/datatables-advanced-search.js")
 
 const { sendTelemetry } = require("../../telemetry/static/telemetry")
+const { enableColumnResize } = require("../../static/js/column-resize.js")
 
 const searchAutocomplete = [":AND:", ":OR:", ":NOT:", ":COL_INDEX_00:", ":COL_INDEX_01:", ":COL_INDEX_02:"]
 const tagsSearchString = sessionStorage.getItem("tagsSearchString")
@@ -88,14 +86,11 @@ function initDatatable() {
     stateSave: true,
     pageLength: 50,
     responsive: true,
-    colResize: {
-      onResize: function () { throw new Error('Workaround: resizing works fine!'); },
-    },
     lengthMenu: [
       [10, 50, 100, 500, -1],
       [10, 50, 100, 500, "All"],
     ],
-    dom: 'rt<"container"<"row"<"col-md-6"li><"col-md-6"p>>>',
+    dom: 'r<"dt-table-frame"t><"container"<"row"<"col-md-6"li><"col-md-6"p>>>',
     ajax: {
       url: "api/v1/tags",
       dataSrc: "",
@@ -116,6 +111,7 @@ function initDatatable() {
       this.api().draw()
     },
   })
+  enableColumnResize(tagsDataTable)
 
   // Add listener for tag link to modal.
   tagsTable.find("tbody").on("click", "a.modal-opener", function (event) {

@@ -7,6 +7,31 @@ const MiniCssExtractPlugin = require("mini-css-extract-plugin");
 const modeArg = process.argv.find((a, i) => process.argv[i - 1] === '--mode' && (a === 'production' || a === 'development'));
 const NODE_ENV = modeArg || 'development';
 
+// All stylesheets are bundled into this single CSS file, which templates/layout.html links on every page
+// (in development and production builds alike). Import CSS/SCSS only from js/layout-globals.js.
+const GLOBAL_CSS = 'layout_globals.css';
+
+// Fails the build if any other entry emits a CSS file: nothing would link it, so its styles would silently be missing.
+class OnlyGlobalCssPlugin {
+    apply(compiler) {
+        compiler.hooks.thisCompilation.tap('OnlyGlobalCssPlugin', compilation => {
+            compilation.hooks.processAssets.tap(
+                { name: 'OnlyGlobalCssPlugin', stage: webpack.Compilation.PROCESS_ASSETS_STAGE_REPORT },
+                assets => {
+                    const stray = Object.keys(assets).filter(name => name.endsWith('.css') && name !== GLOBAL_CSS);
+                    if (stray.length) {
+                        compilation.errors.push(new webpack.WebpackError(
+                            `CSS emitted outside ${GLOBAL_CSS}: ${stray.join(', ')}. ` +
+                            `Only ${GLOBAL_CSS} is linked (templates/layout.html); ` +
+                            `import stylesheets in js/layout-globals.js instead.`
+                        ));
+                    }
+                }
+            );
+        });
+    }
+}
+
 // auto-discovery of ai-addons
 const aiAddonEntries = fs.readdirSync(__dirname + '/../ai_addons')
     .filter(dir => !['__pycache__'].includes(dir))
@@ -26,6 +51,7 @@ const aiAddonEntries = fs.readdirSync(__dirname + '/../ai_addons')
 
 const config = {
     mode: NODE_ENV,
+    devtool: NODE_ENV === 'development' ? 'eval' : false,
     entry: {
         layout_globals: __dirname + '/js/layout-globals.js',
         requirements: __dirname + '/js/requirements.js',
@@ -48,6 +74,7 @@ const config = {
     output: {
         filename: '[name]-bundle.js',
         path: __dirname + '/dist',
+        clean: true,
         publicPath: "./static/dist/"
     },
     resolve: {
@@ -57,16 +84,21 @@ const config = {
     module: {
         rules: [
             {
+                test: /\.[cm]?js$/,
+                include: /node_modules/,
+                loader: path.resolve(__dirname, 'strip-source-map-url-loader.js')
+            },
+            {
                 test: /\.css$/,
                 use: [
-                    NODE_ENV === 'production' ? MiniCssExtractPlugin.loader : 'style-loader',
+                    MiniCssExtractPlugin.loader,
                     'css-loader'
                 ]
             },
             {
                 test: /\.(scss)$/,
                 use: [
-                    NODE_ENV === 'production' ? MiniCssExtractPlugin.loader : { loader: 'style-loader' },
+                    MiniCssExtractPlugin.loader,
                     { loader: 'css-loader' },
                     {
                         loader: 'postcss-loader',
@@ -82,7 +114,14 @@ const config = {
                     {
                         loader: 'sass-loader',
                         options: {
-                            implementation: require("sass")
+                            implementation: require("sass"),
+                            // the legacy JS API of Sass is deprecated
+                            api: "modern-compiler",
+                            sassOptions: {
+                                // Bootstrap 5 itself still uses deprecated Sass features (@import, global functions);
+                                // only show the deprecation warnings of our own stylesheets
+                                quietDeps: true
+                            }
                         }
                     }
                 ]
@@ -92,6 +131,10 @@ const config = {
                 loader: "file-loader"
             },
         ]
+    },
+    performance: {
+        maxAssetSize: 1024 * 1024,
+        maxEntrypointSize: 2 * 1024 * 1024
     },
     optimization: {
         splitChunks: {
@@ -109,9 +152,8 @@ const config = {
             $: 'jquery',
             jQuery: 'jquery'
         }),
-        ...(NODE_ENV === 'production'
-            ? [new MiniCssExtractPlugin({ filename: '[name].css' })]
-            : [])
+        new MiniCssExtractPlugin({ filename: '[name].css' }),
+        new OnlyGlobalCssPlugin()
     ]
 };
 

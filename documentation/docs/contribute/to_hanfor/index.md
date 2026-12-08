@@ -66,11 +66,21 @@ cd static
 npm run build
 ```
 
-If you want to debug java-script code in your browser, you can tell _webpack_ to include a source map by running the following command instead. Note: please do not commit the resulting build to the repository.
+If you want to debug JavaScript code in your browser, build the frontend unminified instead. Every module then appears
+as a file of its own in the developer tools of the browser. `npm run watch` builds the same way and rebuilds whenever a
+file changes.
 
 ```sh
 npm run dev-build
 ```
+
+Each build empties `static/dist/` first, so run `npm run build` again before deploying, after a development build. The
+folder is not under version control.
+
+All stylesheets end up in a single file, `static/dist/layout_globals.css`, which `templates/layout.html` links on every
+page. Therefore, import CSS/SCSS files (also those of plugins that only some pages use) in `static/js/layout-globals.js`,
+not in the JavaScript of a single page: the build fails if any other entry emits CSS, because no page would link it.
+Keep `app.css` the last import there, so that it can override the styles of the plugins.
 
 
 

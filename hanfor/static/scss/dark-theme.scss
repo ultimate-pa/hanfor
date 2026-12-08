@@ -33,18 +33,65 @@ $dropdown-link-hover-bg: $primary;
 $navbar-dark-color: $gray-800;
 $navbar-dark-hover-color: $success;
 
-main { background-color: $white; color: $light; }
-.navbar { background-color: $blue; }
-.dropdown-menu { background-color: $gray-800; }
-.card { background-color: $gray-800; }
-.nav-tabs .nav-link.active, .nav-tabs .nav-item.show .nav-link { background-color: $navbar-dark-color; }
-.form-control { background-color: $gray-600; }
-.input-group-text { background-color: $gray-700; }
-.table thead th { background-color: $gray-800; }
-.bg-primary { background-color: $primary !important; }
-.table-warning, .table-warning th, .table-warning td, .table-warning thead th, .table-warning tbody + tbody { background-color: $warning !important; }
-.table-info, .table-info > th, .table-info > td { background-color: $info !important; }
-.modal-content { background-color: $white; }
-.table { color: $gray-300; }
-.table-hover tbody tr:hover { color: $gray-100; }
-#requirements_table td a { color: $gray-300; }
+// The rules of the dark theme; scss/custom.scss includes them in [data-theme="dark"] { ... }, so & is that element.
+@mixin styles {
+  main { background-color: $white; color: $light; }
+  .navbar { background-color: $blue; }
+  .form-control { background-color: $gray-600; }
+  .input-group-text { background-color: $gray-700; }
+  .bg-primary { background-color: $primary !important; }
+  .modal-content { background-color: $white; }
+
+  // Colors used by static/css/app.css (tab cards and tables), and the Bootstrap border color.
+  & {
+    --bs-border-color: #{rgba($gray-100, 0.18)};
+    --hanfor-tab-bg: #{rgba($gray-100, 0.06)};
+    --hanfor-tab-hover-bg: #{rgba($gray-100, 0.12)};
+    --hanfor-tab-color: #{$gray-400};
+    --hanfor-tab-active-color: #{$gray-100};
+    --hanfor-table-head-bg: #3a434c;
+    --hanfor-table-head-border-color: #{$gray-600};
+    --hanfor-table-frame-color: #{rgba($gray-100, 0.22)};
+  }
+
+  .card {
+    --bs-card-bg: #{$gray-800};
+    --bs-card-cap-bg: #{rgba($black, 0.2)};
+    --bs-card-border-color: #{rgba($gray-100, 0.18)};
+  }
+
+  // tab bars outside of cards (e.g. in modals); the tab bars in cards are styled in app.css
+  .nav-tabs {
+    --bs-nav-tabs-link-active-color: #{$gray-100};
+    --bs-nav-tabs-link-active-bg: #{$gray-800};
+    --bs-nav-tabs-link-active-border-color: var(--bs-border-color) var(--bs-border-color) #{$gray-800};
+  }
+
+  .dropdown-menu {
+    --bs-dropdown-bg: #{$gray-800};
+    --bs-dropdown-color: #{$gray-300};
+    --bs-dropdown-border-color: var(--bs-border-color);
+    --bs-dropdown-link-color: #{$gray-300};
+    --bs-dropdown-link-hover-color: #{$gray-100};
+    --bs-dropdown-link-hover-bg: #{rgba($gray-100, 0.1)};
+    --bs-dropdown-header-color: #{$gray-500};
+    --bs-dropdown-divider-bg: var(--bs-border-color);
+  }
+
+  // Tables: Bootstrap 5 (and DataTables) paint the cells with the --bs-table-* variables, so set those instead of colors.
+  .table {
+    --bs-table-bg: #2b343d;
+    --bs-table-color: #{$gray-300};
+    --bs-table-border-color: #{rgba($gray-100, 0.15)};
+    --bs-table-hover-bg: #{rgba($gray-100, 0.075)};
+    --bs-table-hover-color: #{$gray-100};
+  }
+  .table > thead { --bs-table-color: #{$gray-100}; }
+  .table-light {
+    --bs-table-bg: #{$gray-800};
+    --bs-table-color: #{$gray-300};
+  }
+  .table-warning, .table-warning th, .table-warning td, .table-warning thead th, .table-warning tbody + tbody { background-color: $warning !important; }
+  .table-info, .table-info > th, .table-info > td { background-color: $info !important; }
+  #requirements_table td a { color: $gray-300; }
+}

@@ -1,7 +1,7 @@
 require('gasparesganga-jquery-loading-overlay');
 require('bootstrap');
 require('datatables.net-bs5');
-require('datatables.net-select');
+require('datatables.net-select-bs5');
 require('jquery-ui/ui/widgets/autocomplete');
 require('jquery-ui/ui/effects/effect-highlight');
 require('./bootstrap-tokenfield.js');
@@ -381,12 +381,13 @@ $(document).ready(function() {
         "stateSave": true,
         "select": {
             style:    'os',
-            selector: 'td:first-child'
+            selector: 'td:first-child',
+            headerCheckbox: false
         },
         "pageLength": 200,
         "responsive": true,
         "lengthMenu": [[10, 50, 100, 500, -1], [10, 50, 100, 500, "All"]],
-        "dom": 'rt<"container"<"row"<"col-md-6"li><"col-md-6"p>>>',
+        "dom": 'r<"dt-table-frame"t><"container"<"row"<"col-md-6"li><"col-md-6"p>>>',
         "ajax": "api/" + session_id + "/get_table_data",
         "deferRender": true,
         "rowId": 'name',
@@ -394,10 +395,10 @@ $(document).ready(function() {
             {
                 // The mass selection column.
                 "orderable": false,
-                "className": 'select-checkbox',
                 "targets": [0],
                 "data": null,
-                "defaultContent": ""
+                "render": $.fn.dataTable.render.select(),
+                "className": "dt-select-cell"
             },
             {
                 // The actions column.

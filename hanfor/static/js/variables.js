@@ -2,23 +2,20 @@ require('gasparesganga-jquery-loading-overlay');
 const {Modal} = require("bootstrap");
 
 require('datatables.net-bs5');
-require('datatables.net-select');
-require("datatables.net-colresize-unofficial")
-require("datatables.net-colresize-unofficial/jquery.dataTables.colResize.css")
+require('datatables.net-select-bs5');
 require('jquery-ui/ui/widgets/autocomplete');
 require('./bootstrap-tokenfield.js');
 require('jquery-ui/ui/effects/effect-highlight');
 require('awesomplete');
-require('awesomplete/awesomplete.css');
 //require('datatables.net-colreorderwithresize-npm');
 require('datatables.net-colreorder-bs5');
 require('./bootstrap-confirm-button');
 
 let utils = require('./hanfor-utils');
+const {enableColumnResize} = require('./column-resize.js');
 
 // Globals
-export let AVAILABLE_VARIABLE_TYPES = window.AVAILABLE_VARIABLE_TYPES
-    || ['CONST', 'ENUM_INT', 'ENUM_REAL', 'BOOL'];
+import {AVAILABLE_VARIABLE_TYPES} from './available-variable-types.js';
 let search_autocomplete = [
     ":AND:",
     ":OR:",
@@ -747,24 +744,22 @@ $(document).ready(function () {
         "stateSave": true,
         "select": {
             style: 'os',
-            selector: 'td:first-child'
+            selector: 'td:first-child',
+            headerCheckbox: false
         },
         "pageLength": 50,
         "responsive": true,
         "lengthMenu": [[10, 50, 100, 500, -1], [10, 50, 100, 500, "All"]],
-        "dom": 'rt<"container"<"row"<"col-md-6"li><"col-md-6"p>>>',
+        "dom": 'r<"dt-table-frame"t><"container"<"row"<"col-md-6"li><"col-md-6"p>>>',
         "ajax": "api/var/gets",
         "deferRender": true,
-        colResize: {
-          onResize: function () { throw new Error('Workaround: resizing works fine!'); },
-        },
         "columns": [
             {
                 "orderable": false,
-                "className": 'select-checkbox',
                 "targets": [0],
                 "data": null,
-                "defaultContent": ""
+                "render": $.fn.dataTable.render.select(),
+                "className": "dt-select-cell"
             },
             {
                 "data": "name",
@@ -910,6 +905,7 @@ $(document).ready(function () {
     variables_table.column(7).visible(false);
 
     new $.fn.dataTable.ColReorder(variables_table, {});
+    enableColumnResize(variables_table);
 
     let search_bar = $('#search_bar');
     // Init search Bar Autocomplete

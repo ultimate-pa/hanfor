@@ -1,4 +1,5 @@
-@import "bootstrap/scss/bootstrap.scss";
+@use "bootstrap/scss/bootstrap.scss";
+@use "dark-theme.scss";
 
 code {
     padding: .2rem .4rem;
@@ -7,5 +8,5 @@ code {
 }
 
 [data-theme ="dark"] {
-    @import "dark-theme.scss";
+    @include dark-theme.styles;
 }
