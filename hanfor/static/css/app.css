@@ -132,3 +132,98 @@
   overflow-y: auto;
   overflow-x: hidden;
 }
+
+/* Tab cards and tables. The colors are custom properties, which the dark theme (scss/dark-theme.scss) overrides. */
+:root {
+  --hanfor-tab-bg: #ebebeb;
+  --hanfor-tab-hover-bg: #dedede;
+  --hanfor-tab-color: #555;
+  --hanfor-tab-active-color: var(--bs-body-color);
+  --hanfor-table-head-bg: #ebebeb;
+  --hanfor-table-head-border-color: #8c8c8c;
+  --hanfor-table-frame-color: var(--bs-border-color);
+}
+
+/* Tab bars in card headers: every tab looks like a tab, the active one merges into the card body. */
+.nav.card-header-tabs {
+  gap: 0.25rem;
+  --bs-nav-link-color: var(--hanfor-tab-color);
+  --bs-nav-link-hover-color: var(--hanfor-tab-active-color);
+  --bs-nav-tabs-link-hover-border-color: var(--bs-border-color);
+  --bs-nav-tabs-link-active-color: var(--hanfor-tab-active-color);
+  --bs-nav-tabs-link-active-bg: var(--bs-card-bg);
+  --bs-nav-tabs-link-active-border-color: var(--bs-border-color) var(--bs-border-color) var(--bs-card-bg);
+}
+
+.nav.card-header-tabs .nav-link:not(.active) {
+  background-color: var(--hanfor-tab-bg);
+  border-color: var(--bs-border-color);
+}
+
+.nav.card-header-tabs .nav-link:not(.active):hover,
+.nav.card-header-tabs .nav-link:not(.active):focus-visible {
+  background-color: var(--hanfor-tab-hover-bg);
+}
+
+.nav.card-header-tabs .nav-link.active {
+  font-weight: 500;
+}
+
+/* Space between the tab card above a table and the table. */
+.card + .dt-container {
+  margin-top: 1rem;
+}
+
+/* Rounded frame around DataTables tables, like the cards (see the dom option of the tables: <"dt-table-frame"t>). */
+.dt-table-frame {
+  border: var(--bs-border-width) solid var(--hanfor-table-frame-color);
+  border-radius: var(--bs-border-radius);
+  overflow-x: auto;
+}
+
+/* the frame draws the outer border, so hide the outer borders of the cells */
+.dt-table-frame > table.dataTable {
+  border-style: hidden;
+}
+
+.dt-table-frame + .container {
+  margin-top: 0.5rem;
+}
+
+/* Table header: set it apart from the rows below. */
+table.dataTable > thead {
+  --bs-table-bg: var(--hanfor-table-head-bg);
+}
+
+table.dataTable > thead > tr > :is(th, td) {
+  border-bottom: 2px solid var(--hanfor-table-head-border-color);
+  vertical-align: middle;
+}
+
+/* Ordering arrows of DataTables: by default ▲ and ▼ touch each other and look like a rhombus. Smaller arrows with a gap
+   between them. More specific than the DataTables rules (table.dataTable thead > tr > th.dt-orderable-asc ...). */
+table.table.dataTable thead > tr > :is(th, td) span.dt-column-order::before,
+table.table.dataTable thead > tr > :is(th, td) span.dt-column-order::after {
+  font-size: 0.6em;
+  line-height: 8px;
+}
+
+table.table.dataTable thead > tr > :is(th, td) span.dt-column-order::before {
+  bottom: calc(50% + 2px);
+}
+
+table.table.dataTable thead > tr > :is(th, td) span.dt-column-order::after {
+  top: calc(50% + 2px);
+}
+
+/* Selection checkboxes in the first column (DataTables Select, render.select()). */
+table.dataTable > tbody > tr > td.dt-select-cell {
+  text-align: center;
+  vertical-align: middle;
+}
+
+/* A selected row has the same blue as a checked checkbox, so outline the box in white to keep it visible. */
+table.dataTable > tbody > tr.selected > td.dt-select-cell input.dt-select-checkbox {
+  border-color: #fff;
+  box-shadow: 0 0 0 1px #fff;
+}

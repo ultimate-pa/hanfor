@@ -1,0 +1,29 @@
+/* Column resizing of DataTables, see js/column-resize.js */
+
+/* mark the borders that can be dragged */
+table.dt-column-resize > thead > tr > :is(th, td):not(:last-child) {
+  border-inline-end: 1px dashed #bfbfbf;
+}
+
+/* more specific than the pointer cursor of DataTables on orderable headers (table.dataTable thead > tr > th.dt-orderable-asc) */
+table.dataTable.dt-column-resize > thead > tr > :is(th, td).dt-column-resize-hover {
+  cursor: col-resize;
+}
+
+/* after the first resize, the <col> widths decide alone, independent of the cell contents */
+table.dt-columns-resized {
+  table-layout: fixed;
+}
+
+table.dt-columns-resized > thead > tr > :is(th, td),
+table.dt-columns-resized > tbody > tr > td {
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/* while dragging, keep the resize cursor and do not select text */
+body.dt-column-resizing,
+body.dt-column-resizing * {
+  cursor: col-resize !important;
+  user-select: none;
+}

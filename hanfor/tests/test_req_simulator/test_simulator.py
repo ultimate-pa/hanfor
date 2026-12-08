@@ -132,3 +132,23 @@ class TestSimulator(TestCase):
             simulator.step_next(0)
 
         self.assertEqual(True, actual, msg="Error while simulating scenario.")
+
+    def test_violation_names_the_unsat_core(self):
+        """An input that violates a requirement: check_sat fails, and the error message names the conflicting conjuncts
+        (the unsat core)."""
+        smt_env: Environment = Environment()
+        fmgr = smt_env.formula_manager
+        expressions, ct_str, _ = test_counter_trace.pattern_cases(smt_env, "absence_globally")  # R never holds
+
+        ct = CountertraceTransformer(smt_env, expressions).transform(get_countertrace_parser().parse(ct_str))
+        pea = PeaBuilder(smt_env).build_automaton(ct)
+        pea.requirement = Requirement(rid="0", description="", type_in_csv="", csv_row={}, pos_in_csv=0)
+        pea.formalization = Formalization(fid=0)
+        pea.countertrace_id = 0
+
+        simulator = Simulator(smt_env, [pea])
+        simulator.update_variables({expressions["R"]: fmgr.TRUE()})
+
+        self.assertFalse(simulator.check_sat())
+        self.assertIn("unrealizable input", simulator.sat_error)
+        self.assertIn("(! R)", simulator.sat_error)  # the guard of the automaton, which the input contradicts

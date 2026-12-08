@@ -21,7 +21,7 @@ jobs:
         run: |
             echo "SAFE_NAME=$(echo '${{ github.ref_name }}' | sed 's#[^a-zA-Z0-9._-]#-#g')" >> $GITHUB_ENV
             cd ${{ github.workspace }}/hanfor/static
-            npm install
+            npm ci
             npm run build
 
       # store built hanfor in the job's artifact page
@@ -77,7 +77,7 @@ jobs:
         run: |
             echo "SAFE_NAME=$(echo '${{ github.ref_name }}' | sed 's#[^a-zA-Z0-9._-]#-#g')" >> $GITHUB_ENV
             cd ${{ github.workspace }}/hanfor/static
-            npm install
+            npm ci
             npm run build
 
       # store built hanfor in the job's artifact page

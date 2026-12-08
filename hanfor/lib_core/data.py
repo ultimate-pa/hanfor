@@ -3,6 +3,7 @@ import difflib
 import json
 import logging
 import re
+import string
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from threading import Lock
@@ -847,8 +848,12 @@ class Variable(RequirementElement):
     def get_tags(self):
         return self.tags
 
+    @staticmethod
+    def check_name(new_name) -> bool:
+        return re.match(r"^[a-zA-Z][a-zA-Z0-9_\.]*$", new_name) is not None
+
     def set_name(self, new_name):
-        if not new_name or not re.match(self.NAME_REGEX, new_name):
+        if not new_name or not Variable.check_name(new_name):
             raise ValueError(f"Illegal variable name: `{new_name}`.")
         self.name = new_name
 

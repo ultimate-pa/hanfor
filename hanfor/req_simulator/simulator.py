@@ -247,9 +247,7 @@ class Simulator:
                 if len(transitions) <= 0:
                     reason += "inconsistency"
                 else:
-                    unsat_core = self.__solver.get_unsat_core(conjunctive_partition(last_fail))
-                    unsat_core = "Unknown" if not unsat_core else "\n" + ", ".join([f.serialize() for f in unsat_core])
-                    reason += "unrealizable input, " + unsat_core
+                    reason += "unrealizable input, " + self.describe_unsat_core(last_fail)
 
                 self.sat_error = "Requirement violation: %s, Formalization: %s, Countertrace: %s\nReason: %s" % (
                     self.peas[i].requirement.rid,
@@ -340,8 +338,7 @@ class Simulator:
             else:
                 reason += "inconsistency" if self.current_phases[-1][0] == None else "rt-inconsistency"
 
-            unsat_core = self.__solver.get_unsat_core(conjunctive_partition(self.last_fail))
-            unsat_core = "Unknown" if not unsat_core else "\n" + ", ".join([f.serialize() for f in unsat_core])
+            unsat_core = self.describe_unsat_core(self.last_fail)
 
             self.sat_error = "Requirement violation: %s, Formalization: %s, Countertrace: %s\nReason: %s, %s" % (
                 self.peas[i].requirement.rid,
@@ -352,6 +349,14 @@ class Simulator:
             )
 
         return result
+
+    def describe_unsat_core(self, formula: FNode) -> str:
+        """The conjuncts of the unsatisfiable formula that contradict each other, for the error messages."""
+        # Not self.__solver.get_unsat_core(): that returns the core of the assertions added to that solver beforehand.
+        # A list, not the generator of conjunctive_partition: get_unsat_core iterates the clauses twice.
+        clauses = list(conjunctive_partition(formula))
+        unsat_core = self.__smt_env.factory.get_unsat_core(clauses, solver_name=SOLVER_NAME)
+        return "Unknown" if not unsat_core else "\n" + ", ".join(f.serialize() for f in unsat_core)
 
     def step_next(self, enabled_transition_index: int) -> None:
         if self.scenario is not None and self.times[-1] >= self.scenario.times[-1]:

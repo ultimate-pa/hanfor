@@ -1,7 +1,7 @@
-require('../css/simulator-modal.css')
 const {Modal} = require('bootstrap')
 const {Chart, registerables} = require('chart.js')
 const annotationPlugin = require('chartjs-plugin-annotation')
+const {simulator_request} = require('./simulator-request.js')
 
 Chart.register(...registerables, annotationPlugin)
 
@@ -38,23 +38,16 @@ function init_simulator_modal(data) {
     scenario_load_input.change(function () {
         const file_reader = new FileReader()
         file_reader.onload = function () {
-            $.ajax({
-                type: 'POST', url: 'simulator', async: false, data: { // TODO: Allow async.
-                    command: 'scenario_load',
-                    simulator_id: data.simulator_id,
-                    scenario_str: file_reader.result
-                }, success: function (response) {
-                    if (response['success'] === false) {
-                        alert(response['errormsg'])
-                        return
-                    }
+            simulator_request('POST', {
+                command: 'scenario_load',
+                simulator_id: data.simulator_id,
+                scenario_str: file_reader.result
+            }, function (response_data) {
+                update(modal_title_span, transitions_table, step_transition_select, scenario_exit_btn, max_results_input,
+                    time_step_input, variable_inputs, dc_phase_codes, response_data)
 
-                    update(modal_title_span, transitions_table, step_transition_select, scenario_exit_btn, max_results_input,
-                        time_step_input, variable_inputs, dc_phase_codes, response.data)
-
-                    chart.destroy()
-                    chart = init_chart(chart_canvas, response.data, variable_colors)
-                }
+                chart.destroy()
+                chart = init_chart(chart_canvas, response_data, variable_colors)
             })
         }
 
@@ -62,42 +55,28 @@ function init_simulator_modal(data) {
     })
 
     scenario_save_btn.click(function () {
-        $.ajax({
-            type: 'GET', url: 'simulator', async: false, data: { // TODO: Allow async.
-                command: 'scenario_save',
-                simulator_id: data.simulator_id
-            }, success: function (response) {
-                if (response['success'] === false) {
-                    alert(response['errormsg'])
-                    return
-                }
-
-                const a = document.createElement('a')
-                const file = new Blob([response.data.scenario_str], {type: "text/plain;charset=utf-8"})
-                a.href = URL.createObjectURL(file)
-                a.download = 'name.json'
-                a.click()
-            }
+        simulator_request('GET', {
+            command: 'scenario_save',
+            simulator_id: data.simulator_id
+        }, function (response_data) {
+            const a = document.createElement('a')
+            const file = new Blob([response_data.scenario_str], {type: "text/plain;charset=utf-8"})
+            a.href = URL.createObjectURL(file)
+            a.download = 'name.json'
+            a.click()
         })
     })
 
     scenario_exit_btn.click(function () {
-        $.ajax({
-            type: 'POST', url: 'simulator', async: false, data: { // TODO: Allow async.
-                command: 'scenario_exit',
-                simulator_id: data.simulator_id
-            }, success: function (response) {
-                if (response['success'] === false) {
-                    alert(response['errormsg'])
-                    return
-                }
+        simulator_request('POST', {
+            command: 'scenario_exit',
+            simulator_id: data.simulator_id
+        }, function (response_data) {
+            update(modal_title_span, transitions_table, step_transition_select, scenario_exit_btn, max_results_input,
+                time_step_input, variable_inputs, dc_phase_codes, response_data)
 
-                update(modal_title_span, transitions_table, step_transition_select, scenario_exit_btn, max_results_input,
-                    time_step_input, variable_inputs, dc_phase_codes, response.data)
-
-                chart.destroy()
-                chart = init_chart(chart_canvas, response.data, variable_colors)
-            }
+            chart.destroy()
+            chart = init_chart(chart_canvas, response_data, variable_colors)
         })
     })
 
@@ -133,89 +112,54 @@ function init_simulator_modal(data) {
 
         step_transition_select.empty()
 
-        $.ajax({
-            type: 'POST', url: 'simulator', async: false, data: { // TODO: Allow async.
-                command: 'step_check',
-                simulator_id: data.simulator_id,
-                time_step: time_step_input.val(),
-                max_results: max_results_input.val(),
-                variables: JSON.stringify(read_variable_inputs(variable_inputs))
-            }, success: function (response) {
-                if (response['success'] === false) {
-                    alert(response['errormsg'])
-                    return
-                }
-
-                update(modal_title_span, transitions_table, step_transition_select, scenario_exit_btn, max_results_input,
-                    time_step_input, variable_inputs, dc_phase_codes, response.data)
-            }
+        simulator_request('POST', {
+            command: 'step_check',
+            simulator_id: data.simulator_id,
+            time_step: time_step_input.val(),
+            max_results: max_results_input.val(),
+            variables: JSON.stringify(read_variable_inputs(variable_inputs))
+        }, function (response_data) {
+            update(modal_title_span, transitions_table, step_transition_select, scenario_exit_btn, max_results_input,
+                time_step_input, variable_inputs, dc_phase_codes, response_data)
         })
     })
 
     step_next_btn.click(function () {
-        $.ajax({
-            type: 'POST', url: 'simulator', async: false, data: { // TODO: Allow async.
-                command: 'step_next',
-                simulator_id: data.simulator_id,
-                transition_id: read_transitions_table(transitions_table) //step_transition_select.val()
-            }, success: function (response) {
-                if (response['success'] === false) {
-                    alert(response['errormsg'])
-                    return
-                }
+        simulator_request('POST', {
+            command: 'step_next',
+            simulator_id: data.simulator_id,
+            transition_id: read_transitions_table(transitions_table) //step_transition_select.val()
+        }, function (response_data) {
+            update(modal_title_span, transitions_table, step_transition_select, scenario_exit_btn, max_results_input,
+                time_step_input, variable_inputs, dc_phase_codes, response_data)
 
-                update(modal_title_span, transitions_table, step_transition_select, scenario_exit_btn, max_results_input,
-                    time_step_input, variable_inputs, dc_phase_codes, response.data)
-
-                add_chart_data(chart, response.data)
-            }
+            add_chart_data(chart, response_data)
         })
     })
 
     step_back_btn.click(function () {
-        $.ajax({
-            type: 'POST', url: 'simulator', async: false, data: { // TODO: Allow async.
-                command: 'step_back',
-                simulator_id: data.simulator_id
-            }, success: function (response) {
-                if (response['success'] === false) {
-                    alert(response['errormsg'])
-                    return
-                }
+        simulator_request('POST', {
+            command: 'step_back',
+            simulator_id: data.simulator_id
+        }, function (response_data) {
+            update(modal_title_span, transitions_table, step_transition_select, scenario_exit_btn, max_results_input,
+                time_step_input, variable_inputs, dc_phase_codes, response_data)
 
-                update(modal_title_span, transitions_table, step_transition_select, scenario_exit_btn, max_results_input,
-                    time_step_input, variable_inputs, dc_phase_codes, response.data)
-
-                remove_chart_data(chart, response.data)
-            }
+            remove_chart_data(chart, response_data)
         })
     })
 
     variable_constraints_btn.click(function () {
-        $.ajax({
-            type: 'GET', url: 'simulator', async: false, data: { // TODO: Allow async.
-                command: 'variable_constraints',
-                simulator_id: data.simulator_id
-            }, success: function (response) {
-                if (response['success'] === false) {
-                    alert(response['errormsg'])
-                    return
-                }
-            }
+        simulator_request('GET', {
+            command: 'variable_constraints',
+            simulator_id: data.simulator_id
         })
     })
 
     inconsistency_pre_check_btn.click(function () {
-        $.ajax({
-            type: 'GET', url: 'simulator', async: false, data: { // TODO: Allow async.
-                command: 'inconsistency_pre_check',
-                simulator_id: data.simulator_id
-            }, success: function (response) {
-                if (response['success'] === false) {
-                    alert(response['errormsg'])
-                    return
-                }
-            }
+        simulator_request('GET', {
+            command: 'inconsistency_pre_check',
+            simulator_id: data.simulator_id
         })
     })
 

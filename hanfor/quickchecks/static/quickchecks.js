@@ -12,7 +12,7 @@ $(document).ready(function () {
         pageLength: 50,
         responsive: true,
         lengthMenu: [[10, 50, 100, 500, -1], [10, 50, 100, 500, 'All']],
-        dom: 'rt<"container"<"row"<"col-md-6"li><"col-md-6"p>>>',
+        dom: 'r<"dt-table-frame"t><"container"<"row"<"col-md-6"li><"col-md-6"p>>>',
         ajax: {url: 'api/quickchecks/results', dataSrc: ''},
         deferRender: true,
         columns: completenessDataTableColumns,

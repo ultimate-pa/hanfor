@@ -21,6 +21,14 @@ Additionally install the development requirements
 pip install -r requirements-dev.txt
 ```
 
+The frontend tests (`tests/test_frontend`) run in a browser controlled by [Playwright](https://playwright.dev/python/).
+pip only installs the Python package; download the browser with the following command, and again after each update of
+`pytest-playwright`, as every Playwright version needs its own browser build.
+
+```sh
+python -m playwright install chromium
+```
+
 We use [python black](https://black.readthedocs.io/en/stable/) with the settings defined in `hanfor/pyproject.toml`.
 
 ### Frontend
@@ -31,10 +39,27 @@ Note, that _webpack_ has to be executed after changing in the frontend.
 
 - Install [Node.js](https://nodejs.org/en/) on your machine (in order to be able to execute JavaScript code).
 - Run the package manager [npm](https://www.npmjs.com/) (part of the _Node.js_ installation) to install webpack.
-
+- Install all packages with the pinned version (version contained in `package-lock.json`)
 ```sh
-npm install --save-dev webpack
+cd static
+npm ci
 ```
+
+#### Managing frontend dependencies
+
+Only use the following commands if you intend to change the dependencies.
+They update the `package-lock.json`, which has to be committed together with `package.json`.
+
+| Task | Command |
+|---|---|
+| Add a library that ends up in the browser bundle | `npm install <package>` |
+| Add a build tool (loader, plugin, ...) | `npm install --save-dev <package>` |
+| Remove a package | `npm uninstall <package>` |
+| Update all packages within the version ranges of `package.json` | `npm update` |
+| Sync `package-lock.json` after editing `package.json` by hand | `npm install` |
+
+Major version upgrades are not done by `npm update`; change the version range in `package.json`
+and run `npm install` instead.
 
 ## Build and Run
 
@@ -49,11 +74,21 @@ cd static
 npm run build
 ```
 
-If you want to debug java-script code in your browser, you can tell _webpack_ to include a source map by running the following command instead. Note: please do not commit the resulting build to the repository.
+If you want to debug JavaScript code in your browser, build the frontend unminified instead. Every module then appears
+as a file of its own in the developer tools of the browser. `npm run watch` builds the same way and rebuilds whenever a
+file changes.
 
 ```sh
 npm run dev-build
 ```
+
+Each build empties `static/dist/` first, so run `npm run build` again before deploying, after a development build. The
+folder is not under version control.
+
+All stylesheets end up in a single file, `static/dist/layout_globals.css`, which `templates/layout.html` links on every
+page. Therefore, import CSS/SCSS files (also those of plugins that only some pages use) in `static/js/layout-globals.js`,
+not in the JavaScript of a single page: the build fails if any other entry emits CSS, because no page would link it.
+Keep `app.css` the last import there, so that it can override the styles of the plugins.
 
 
 

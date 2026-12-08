@@ -6,11 +6,8 @@ require("jquery-ui/ui/widgets/autocomplete")
 require("jquery-ui/ui/effects/effect-highlight")
 require("./bootstrap-tokenfield.js")
 require("awesomplete")
-require("awesomplete/awesomplete.css")
 //require('datatables.net-bs5-colreorderwithresize-npm');
 require("datatables.net-colreorder-bs5")
-require("datatables.net-colresize-unofficial")
-require("datatables.net-colresize-unofficial/jquery.dataTables.colResize.css")
 require("./bootstrap-confirm-button")
 const { marked } = require("marked")
 import Sortable from "sortablejs"
@@ -40,6 +37,7 @@ const autosize = require("autosize/dist/autosize")
 const { SearchNode } = require("./datatables-advanced-search.js")
 const { init_simulator_tab } = require("./simulator-tab.js")
 const { sendTelemetry } = require("../../telemetry/static/telemetry")
+const { enableColumnResize } = require("./column-resize.js")
 
 const { Textcomplete } = require("@textcomplete/core")
 const { TextareaEditor } = require("@textcomplete/textarea")
@@ -326,6 +324,7 @@ function init_datatable(columnDefs) {
     select: {
       style: "os",
       selector: "td:first-child",
+      headerCheckbox: false,
     },
     order: [[1, "asc"]],
     pageLength: 50,
@@ -333,12 +332,7 @@ function init_datatable(columnDefs) {
       [10, 50, 100, 500, -1],
       [10, 50, 100, 500, "All"],
     ],
-    // column resizing enabled, avoid using saveState: bool option, due to it 
-    // colding with both plugins event handling
-    colResize: {
-      onResize: function () { throw new Error('Workaround: resizing works fine!'); },
-    },
-    dom: 'rt<"container"<"row"<"col-md-6"li><"col-md-6"p>>>',
+    dom: 'r<"dt-table-frame"t><"container"<"row"<"col-md-6"li><"col-md-6"p>>>',
     ajax: "api/v1/req",
     deferRender: true,
     columnDefs: columnDefs,
@@ -395,6 +389,7 @@ function init_datatable(columnDefs) {
     },
   })
   new $.fn.dataTable.ColReorder(table, {})
+  enableColumnResize(table)
 }
 
 function evaluate_search(data) {
@@ -410,9 +405,8 @@ function init_datatable_manipulators(requirements_table) {
   // Headers extension: Add index to address in search.
   requirements_table.columns().every(function (index) {
     if (index > 0)
-      requirements_table
-        .column(index)
-        .header()
+      $(requirements_table.column(index).header())
+        .find(".dt-column-title")
         .append(" (" + index + ")")
   })
 
@@ -640,10 +634,10 @@ function load_datatable() {
   let columnDefs = [
     {
       orderable: false,
-      className: "select-checkbox",
       targets: [0],
       data: null,
-      defaultContent: "",
+      render: $.fn.dataTable.render.select(),
+      className: "dt-select-cell",
     },
     {
       targets: [1],
