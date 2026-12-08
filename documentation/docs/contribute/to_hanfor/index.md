@@ -21,6 +21,14 @@ Additionally install the development requirements
 pip install -r requirements-dev.txt
 ```
 
+The frontend tests (`tests/test_frontend`) run in a browser controlled by [Playwright](https://playwright.dev/python/).
+pip only installs the Python package; download the browser with the following command, and again after each update of
+`pytest-playwright`, as every Playwright version needs its own browser build.
+
+```sh
+python -m playwright install chromium
+```
+
 We use [python black](https://black.readthedocs.io/en/stable/) with the settings defined in `hanfor/pyproject.toml`.
 
 ### Frontend
