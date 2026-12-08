@@ -1,4 +1,5 @@
 const {init_simulator_modal} = require('./simulator-modal.js')
+const {simulator_request} = require('./simulator-request.js')
 
 function init_simulator_tab() {
     const name_input = $('#simulator-tab-name-input')
@@ -8,64 +9,33 @@ function init_simulator_tab() {
     const start_btn = $('#simulator-tab-start-btn')
     const requirements_table = $('#requirements_table')
 
-    $.ajax({
-        type: 'GET', url: 'simulator', async: false, data: { // TODO: Allow async.
-            command: 'get_simulators'
-        }, success: function (response) {
-            if (response.success === false) {
-                alert(response.errormsg)
-                return
-            }
-
-            update_simulator_select(simulator_select, response.data)
-        }
+    simulator_request('GET', {command: 'get_simulators'}, function (data) {
+        update_simulator_select(simulator_select, data)
     })
 
     create_btn.click(function () {
-        $.ajax({
-            type: 'POST', url: 'simulator', async: false, data: { // TODO: Allow async.
-                command: 'create_simulator',
-                simulator_name: name_input.val() || 'unnamed',
-                requirement_ids: JSON.stringify(get_selected_requirement_ids(requirements_table))
-            }, success: function (response) {
-                if (response.success === false) {
-                    alert(response.errormsg)
-                    return
-                }
-
-                update_simulator_select(simulator_select, response.data, true)
-            }
+        simulator_request('POST', {
+            command: 'create_simulator',
+            simulator_name: name_input.val() || 'unnamed',
+            requirement_ids: JSON.stringify(get_selected_requirement_ids(requirements_table))
+        }, function (data) {
+            update_simulator_select(simulator_select, data, true)
         })
     })
 
     delete_btn.click(function () {
-        $.ajax({
-            type: 'DELETE', url: 'simulator', async: false, data: { // TODO: Allow async.
-                command: 'delete_simulator', simulator_id: simulator_select.val()
-            }, success: function (response) {
-                if (response.success === false) {
-                    alert(response.errormsg)
-                    return
-                }
-
-                update_simulator_select(simulator_select, response.data)
-            }
-        });
-    });
+        simulator_request('DELETE', {
+            command: 'delete_simulator', simulator_id: simulator_select.val()
+        }, function (data) {
+            update_simulator_select(simulator_select, data)
+        })
+    })
 
     start_btn.click(function () {
-        $.ajax({
-            // TODO: Allow async.
-            type: 'GET', url: 'simulator', async: false, data: {
-                command: 'start_simulator', simulator_id: simulator_select.val()
-            }, success: function (response) {
-                if (response['success'] === false) {
-                    alert(response['errormsg'])
-                    return
-                }
-
-                init_simulator_modal(response.data)
-            }
+        simulator_request('GET', {
+            command: 'start_simulator', simulator_id: simulator_select.val()
+        }, function (data) {
+            init_simulator_modal(data)
         })
     })
 }

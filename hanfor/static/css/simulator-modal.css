@@ -19,3 +19,9 @@
 .simulator-variables .was-validated .form-control:invalid, .simulator-variables .form-control.is-invalid {
     background-position-y: 1.625rem;
 }
+
+/* While a simulator request runs (js/simulator-request.js), its buttons are disabled; show that the page is busy. */
+body.simulator-request-running,
+body.simulator-request-running * {
+    cursor: progress !important;
+}

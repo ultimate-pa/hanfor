@@ -1,7 +1,9 @@
 import json
 import logging
+import threading
 import time
 import uuid
+from contextlib import nullcontext
 
 from flask import render_template
 from pysmt.environment import Environment
@@ -21,63 +23,73 @@ from ressources import Ressource
 
 class SimulatorRessource(Ressource):
     simulator_cache: dict[str, Simulator] = {}
+    simulator_locks: dict[str, threading.Lock] = {}
 
     def __init__(self, app, request):
         super().__init__(app, request)
 
+    @classmethod
+    def simulator_lock(cls, simulator_id: str | None):
+        if not simulator_id:
+            return nullcontext()
+        return cls.simulator_locks.setdefault(simulator_id, threading.Lock())
+
     def GET(self):
         command = self.request.args.get("command")
 
-        if command == "get_simulators":
-            self.get_simulators()
+        with self.simulator_lock(self.request.args.get("simulator_id")):
+            if command == "get_simulators":
+                self.get_simulators()
 
-        if command == "get_simulator":
-            self.get_simulator()
+            if command == "get_simulator":
+                self.get_simulator()
 
-        if command == "start_simulator":
-            self.start_simulator()
+            if command == "start_simulator":
+                self.start_simulator()
 
-        if command == "scenario_save":
-            self.scenario_save()
+            if command == "scenario_save":
+                self.scenario_save()
 
-        if command == "get_ct":
-            self.get_ct()
+            if command == "get_ct":
+                self.get_ct()
 
-        if command == "variable_constraints":
-            self.variable_constraints()
+            if command == "variable_constraints":
+                self.variable_constraints()
 
-        if command == "inconsistency_pre_check":
-            self.inconsistency_pre_check()
+            if command == "inconsistency_pre_check":
+                self.inconsistency_pre_check()
 
     def POST(self):
         command = self.request.form.get("command")
 
-        if command == "create_simulator":
-            self.create_simulator()
+        with self.simulator_lock(self.request.form.get("simulator_id")):
+            if command == "create_simulator":
+                self.create_simulator()
 
-        if command == "scenario_load":
-            self.scenario_load()
+            if command == "scenario_load":
+                self.scenario_load()
 
-        if command == "scenario_exit":
-            self.scenario_exit()
+            if command == "scenario_exit":
+                self.scenario_exit()
 
-        if command == "step_check":
-            self.step_check()
+            if command == "step_check":
+                self.step_check()
 
-        if command == "step_next":
-            self.step_next()
+            if command == "step_next":
+                self.step_next()
 
-        if command == "step_back":
-            self.step_back()
+            if command == "step_back":
+                self.step_back()
 
     def DELETE(self):
         command = self.request.form.get("command")
 
-        if command == "delete_simulator":
-            self.delete_simulator()
+        with self.simulator_lock(self.request.form.get("simulator_id")):
+            if command == "delete_simulator":
+                self.delete_simulator()
 
     def get_simulators(self) -> None:
-        self.response.data = {"simulators": {k: v.name for k, v in self.simulator_cache.items()}}
+        self.response.data = {"simulators": {k: v.name for k, v in self.simulator_cache.copy().items()}}
 
     def get_simulator(self) -> bool:
         request = self.request.args if len(self.request.args) > 0 else self.request.form
@@ -154,7 +166,7 @@ class SimulatorRessource(Ressource):
                 continue
             cts = get_semantics_from_requirement(smt_env, requirement, requirements, var_collection)
             for (f, i), ct in cts.items():
-                pea = get_pea_from_formalisation(requirement, f, i, ct)
+                pea = get_pea_from_formalisation(smt_env, requirement, f, i, ct)
                 pea.requirement = requirement
                 pea.formalization = f
                 pea.countertrace_id = i
