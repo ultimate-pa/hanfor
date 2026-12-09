@@ -118,10 +118,6 @@
     </table>
     {% include 'requirements/requirement-modal.html' %}
     {% include 'report-modal.html' %}
-    {% include 'requirements/formalizations/container.html' %}
-    {% include 'requirements/formalizations/formalization.html' %}
-    {% include 'requirements/formalizations/variable.html' %}
-    {% include 'requirements/formalizations/enumerator.html' %}
     <div id="save_error_toasts" class="toast-container position-fixed top-0 end-0 p-3"></div>
 {% endblock %}
 {% block scripts %}
@@ -131,6 +127,7 @@
         let search_query = '{{ query|tojson }}';
         let _PATTERNS = JSON.parse('{{ patterns|tojson }}');
         window.AVAILABLE_VARIABLE_TYPES = {{ available_variable_types|tojson }};
+        window.VARIABLE_NAME_REGEX = {{ variable_name_regex|tojson }};
         let init_table_connection_functions = []
     </script>
 

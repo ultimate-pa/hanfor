@@ -1,4 +1,5 @@
 import logging
+import threading
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from functools import cached_property, wraps
@@ -18,6 +19,19 @@ from lib_core.data import (
 )
 from lib_core.utils import delete_variable_everywhere, rename_variable_everywhere
 from requirements.desc_highlighting import delete_variables, new_variables_regenerate_highlighting
+
+WRITE_LOCK = threading.RLock()
+
+
+def write_locked(view):
+    """Run the whole view under `WRITE_LOCK`, so it sees and changes the data without other writes between."""
+
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        with WRITE_LOCK:
+            return view(*args, **kwargs)
+
+    return wrapper
 
 
 @dataclass
@@ -61,6 +75,12 @@ class SubtypeNotFound(SubtypeError):
     """No element of the requested subtype exists under that id."""
 
     status = 404
+
+
+class Conflict(SubtypeError):
+    """The request clashes with an element that already exists."""
+
+    status = 409
 
 
 class InvalidPayload(SubtypeError):
@@ -259,6 +279,7 @@ class VariableHandler(SubtypeHandler[Variable]):
 
         if "enumerators" in data:
             self._apply_enumerators(ctx, variable.name, variable.type, data["enumerators"])
+        self._rerun_typechecks(ctx, variable.name)
 
     def replace(self, ctx: "SubtypeContext", fid: str, data: dict) -> None:
         if "name" not in data or "type" not in data:
@@ -272,6 +293,7 @@ class VariableHandler(SubtypeHandler[Variable]):
 
         if "enumerators" in data:
             self._apply_enumerators(ctx, variable.name, variable.type, data["enumerators"])
+        self._rerun_typechecks(ctx, variable.name)
 
     def delete(self, ctx: "SubtypeContext", fid: str) -> None:
         variable = self.fetch(ctx, fid)
@@ -296,6 +318,12 @@ class VariableHandler(SubtypeHandler[Variable]):
             rename_variable_everywhere(ctx.variable_collection, variable.name, new_name)
         except (KeyError, ValueError) as e:
             raise InvalidPayload(str(e)) from e
+
+    @staticmethod
+    def _rerun_typechecks(ctx: "SubtypeContext", name: str) -> None:
+        for rid in ctx.variable_collection.var_req_mapping.get(name, []):
+            if current_app.db.key_in_table(Requirement, rid):
+                current_app.db.get_object(Requirement, rid).run_type_checks(ctx.variable_collection, ctx.standard_tags)
 
     @staticmethod
     def _apply_enumerators(ctx: "SubtypeContext", name: str, var_type: str, enumerators: list) -> None:

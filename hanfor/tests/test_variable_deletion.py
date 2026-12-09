@@ -3,7 +3,6 @@ Test the hanfor version migrations.
 
 """
 
-import json
 
 from app import app, startup_hanfor
 from lib_core.utils import setup_logging
@@ -12,6 +11,7 @@ import shutil
 from unittest import TestCase
 from unittest.mock import patch
 from lib_core.startup import HanforArgumentParser
+from tests.mock_hanfor import variable_url, variables_without_ids
 
 HERE = os.path.join(os.path.dirname(os.path.realpath(__file__)), "test_sessions")
 MOCK_DATA_FOLDER = os.path.join(HERE, "test_delete_variable")
@@ -63,7 +63,7 @@ class TestHanforVersionMigrations(TestCase):
         args = HanforArgumentParser(app).parse_args(["test_delete_variable"])
         self.startup_hanfor(args, user_mock_answers=[])
         # Get the available requirements.
-        var_gets = self.app.get("api/var/gets")
+        var_gets = self.app.get("api/v1/variables")
         self.assertIn(
             {
                 "name": "ham",
@@ -77,18 +77,17 @@ class TestHanforVersionMigrations(TestCase):
                 "type": "bool",
                 "order": 0,
                 "belongs_to_enum": "",
+                "description": "",
             },
-            var_gets.json["data"],
+            variables_without_ids(self.app),
         )
         self.assertEqual(
             {"spam", "spam_ham", "foo", "egg", "spam_egg", "spam", "bar", "ham"},
             {var[key] for var in var_gets.json["data"] for key in var if key == "name"},
         )
-        del_ham_result = self.app.post(
-            "api/var/multi_update", data={"change_type": "", "selected_vars": json.dumps(["ham"]), "del": "true"}
-        )
-        self.assertEqual(True, del_ham_result.json["success"])
-        var_gets = self.app.get("api/var/gets")
+        del_ham_result = self.app.delete(variable_url(self.app, "ham"))
+        self.assertEqual(200, del_ham_result.status_code)
+        var_gets = self.app.get("api/v1/variables")
         self.assertEqual(
             {"spam", "spam_ham", "foo", "egg", "spam_egg", "spam", "bar"},
             {var[key] for var in var_gets.json["data"] for key in var if key == "name"},
@@ -98,16 +97,14 @@ class TestHanforVersionMigrations(TestCase):
         args = HanforArgumentParser(app).parse_args(["test_delete_variable"])
         self.startup_hanfor(args, user_mock_answers=[])
         # Get the available requirements.
-        var_gets = self.app.get("api/var/gets")
+        var_gets = self.app.get("api/v1/variables")
         self.assertEqual(
             {"spam", "spam_ham", "foo", "egg", "spam_egg", "spam", "bar", "ham"},
             {var[key] for var in var_gets.json["data"] for key in var if key == "name"},
         )
-        del_ham_result = self.app.post(
-            "api/var/multi_update", data={"change_type": "", "selected_vars": json.dumps(["spam_egg"]), "del": "true"}
-        )
-        self.assertEqual(True, del_ham_result.json["success"])
-        var_gets = self.app.get("api/var/gets")
+        del_ham_result = self.app.delete(variable_url(self.app, "spam_egg"))
+        self.assertEqual(200, del_ham_result.status_code)
+        var_gets = self.app.get("api/v1/variables")
         self.assertEqual(
             {"spam", "spam_ham", "foo", "egg", "spam", "bar", "ham"},
             {var[key] for var in var_gets.json["data"] for key in var if key == "name"},
@@ -117,16 +114,14 @@ class TestHanforVersionMigrations(TestCase):
         args = HanforArgumentParser(app).parse_args(["test_delete_variable"])
         self.startup_hanfor(args, user_mock_answers=[])
         # Get the available requirements.
-        var_gets = self.app.get("api/var/gets")
+        var_gets = self.app.get("api/v1/variables")
         self.assertEqual(
             {"spam", "spam_ham", "foo", "egg", "spam_egg", "spam", "bar", "ham"},
             {var[key] for var in var_gets.json["data"] for key in var if key == "name"},
         )
-        del_ham_result = self.app.post(
-            "api/var/multi_update", data={"change_type": "", "selected_vars": json.dumps(["foo"]), "del": "true"}
-        )
-        self.assertEqual(True, del_ham_result.json["success"])
-        var_gets = self.app.get("api/var/gets")
+        del_ham_result = self.app.delete(variable_url(self.app, "foo"))
+        self.assertEqual(409, del_ham_result.status_code)
+        var_gets = self.app.get("api/v1/variables")
         self.assertEqual(
             {"spam", "spam_ham", "foo", "egg", "spam_egg", "spam", "bar", "ham"},
             {var[key] for var in var_gets.json["data"] for key in var if key == "name"},

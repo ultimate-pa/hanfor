@@ -52,6 +52,10 @@
                               data-bs-toggle="tab" data-bs-target="#desc-original"
                               type="button">Original</button>
                     </li>
+                    <li class="nav-item ms-auto align-self-center">
+                      <span id="desc_edited_badge" class="badge text-bg-warning"
+                            title="The description differs from the original CSV text" hidden>Edited</span>
+                    </li>
                   </ul>
                   <div class="tab-content" id="descTabsContent">
                     <div class="tab-pane fade show active" id="desc-preview" role="tabpanel">
@@ -90,7 +94,7 @@
                 </div>
               </div>
               <div class="col-12 col-lg-7 overflow-auto h-100">
-                <h4 class="sticky-top" style="background-color: white;">
+                <h4 class="sticky-top bg-body">
                   Formlizations
                   <button id="add_formalization" type="button" class="btn btn-success btn-sm" title="Add formalization">
                     <strong>+ Formalization </strong>

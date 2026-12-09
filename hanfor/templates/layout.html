@@ -5,6 +5,11 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
         <meta name="description" content="Requirements transformer web frontend.">
+        <script>
+            if (localStorage.getItem('color_mode') === 'dark') {
+                document.documentElement.setAttribute('data-bs-theme', 'dark');
+            }
+        </script>
         <link rel="shortcut icon" href="{{ url_for('static', filename='img/favicon.ico') }}">
         <link rel="stylesheet" href="{{ url_for('static', filename='dist/layout_globals.css') }}">
         <title>{% block title %}{% endblock %} | Hanfor.</title>

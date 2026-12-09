@@ -15,7 +15,14 @@ import Mustache from "mustache"
 import store from "./formalizations/store"
 import "jquery-sortablejs"
 import TemplateRenderer from "./template/TemplateRenderer.js"
-import { AVAILABLE_VARIABLE_TYPES } from "./available-variable-types.js"
+import { FORMALIZATION_TYPE, update_previews, update_var_groups } from "./formalizations/formalization-card.js"
+import {
+  bind_card_events,
+  handle_save_error,
+  read_copied_formalization,
+  setCopyBtnEnable,
+} from "./formalizations/card-accordion.js"
+import { AVAILABLE_VARIABLE_TYPES, VARIABLE_NAME_RE } from "./available-variable-types.js"
 import ApiClient from "./api/ApiClient.js"
 
 const api = new ApiClient()
@@ -41,55 +48,7 @@ let Fuse = require("fuse.js")
 let fuse = new Fuse([], {})
 
 let renderer = new TemplateRenderer({ baseUrl: "/static/templates/formalizations" })
-// register the types of formalizations with the identifier from the "type" supplied in the API
-// second example not convoluted with comments is directly below (if noone moved it)
-renderer.registerType("formalization", {
-  // define the defaults for generating an empty entry
-  defaults: {
-    order: 0,
-    text: "// None, no pattern set",
-    formalization_type: "formalization",
-    scope: "NONE",
-    pattern: "NotFormalizable",
-  },
-  // a selector that fetches the correct template for the type
-  template: "formalization",
-  container: "container",
-  contentSelector: ".accordion-collapse",
-  requires: ["save_error_toast"],
-  withPatterns: true,
-  // each function can define after render behavior function that gets applied
-  // after mustache renders it, i.e setting the required variable placeholders as visible
-  afterRender: ($container, entry) => {
-    if (entry.scope) $container.find(`#requirement_scope${entry.id}`).val(entry.scope)
-    if (entry.pattern) $container.find(`#requirement_pattern${entry.id}`).val(entry.pattern)
-    $container.find(`#is_constraint${entry.id}`).prop("checked", !!entry.is_constraint)
-    const vars = ["P", "Q", "R", "S", "T", "U", "V"]
-    vars.forEach((v) => {
-      const val = entry[`expr_${v}`]
-      if (!val) {
-        $container.find(`#requirement_var_group_${v.toLowerCase()}${entry.id}`).hide()
-      }
-    })
-    // this is the title observer for changing the text of the drafts so the users
-    // have easier time knowing which drafts did they create
-    const preview = $container.find(`#current_formalization_textarea${entry.id}`)
-    const accordionItem = $container.closest(".accordion-item")
-    const updateTitle = () => {
-      const text = preview.text().trim() || "// None, no pattern set"
-      accordionItem.attr("title", text)
-      accordionItem.find(".accordion-button").text(text)
-    }
-    updateTitle()
-    // if preview gets updated dynamically, watch it
-    const observer = new MutationObserver(updateTitle)
-    observer.observe(preview[0], {
-      childList: true,
-      subtree: true,
-      characterData: true,
-    })
-  },
-})
+renderer.registerType("formalization", FORMALIZATION_TYPE)
 
 function debounce(fn, delay) {
   let timer
@@ -127,15 +86,16 @@ renderer.registerType("variable", {
         $(this).keydown()
       })
     function markDirty() {
-      $container.closest(".accordion-item").addClass("draft")
+      const $item = $container.closest(".accordion-item")
+      $item.addClass("draft")
+      store.edit($item.data("type"), $item.data("id"))
       $("#requirement_modal").data("unsaved_changes", true)
     }
     // title change listener
     const name_input = $container.find('input[aria-describedby="variable-name-feedback"]')
     function validateName() {
       const val = name_input.val().trim()
-      const re = /^[a-zA-Z][a-zA-Z0-9_.]*$/
-      if (val && !re.test(val)) {
+      if (val && !VARIABLE_NAME_RE.test(val)) {
         name_input.addClass("is-invalid")
       } else {
         name_input.removeClass("is-invalid")
@@ -199,13 +159,11 @@ $(document).on("change", ".scope_selector, .pattern_selector", function () {
 })
 
 $(document).on("click", ".del_enum", function () {
-  $(this).closest(".accordion-item").addClass("draft")
+  const $item = $(this).closest(".accordion-item")
+  $item.addClass("draft")
+  store.edit($item.data("type"), $item.data("id"))
   $(this).closest(".enumerator-input").remove()
   $("#requirement_modal").data("unsaved_changes", true)
-})
-
-$(document).on("input change", "#formalization_accordion > .accordion-item :input", function () {
-  $(this).closest(".accordion-item").addClass("draft")
 })
 
 $(document).on("input", ".enum_name_input, .enum_value_input", function () {
@@ -265,12 +223,7 @@ $(document).ready(function () {
   //     }
   // });
 
-  $("body").bootstrapConfirmButton({
-    selector: ".delete_formalization",
-    onConfirm: function () {
-      delete_formalization($(this).attr("name"), $(this).closest(".accordion-item"))
-    },
-  })
+  bind_card_events("#formalization_accordion", { store, onChange: refresh_cards, onDelete: delete_formalization })
 
   $("body").bootstrapConfirmButton({
     selector: ".delete_variable",
@@ -303,29 +256,9 @@ $(document).ready(function () {
     })
   })
 
-  body.on("click", ".copy_formalization", function () {
-    copy_formalization($(this).attr("name"))
-    $(this).addClass("animate-success")
-    setTimeout(() => {
-      $(this).removeClass("animate-success")
-    }, 600)
-  })
-
-  // Bind formalization update.
-  body.on(
-    "change",
-    ".formalization_selector, .reqirement-variable, .req_var_type, .is-constraint-checkbox",
-    function () {
-      update_formalization()
-    }
-  )
   // Bind is_constraint checkbox change so the save flag is set.
   body.on("change", ".is-constraint-checkbox", function () {
     $("#requirement_modal").data("unsaved_changes", true)
-  })
-  // Bind formalization variable update.
-  body.on("change", ".formalization_selector", function () {
-    update_vars()
   })
 
   /*
@@ -659,36 +592,6 @@ function store_requirement(requirements_table) {
   const req_id = $("#requirement_id").val()
   const req_status = $('input[name="status"]:checked').val()
   const associated_row_id = parseInt($("#modal_associated_row_index").val())
-  // Fetch the formalizations
-  let formalizations = {}
-  $("#formalization_accordion > .accordion-item.draft").each(function () {
-    const $item = $(this)
-    const id = String($item.data("id"))
-    let formalization = {}
-
-    if ($item.data("type") === "variable") {
-      formalization["name"] = $item.find('input[aria-describedby="variable-name-feedback"]').val() || ""
-      formalization["type"] = $item.find("input.variable-type").val() || ""
-      formalization["value"] = $item.find("input.variable-value").val() || ""
-      const enumerators = []
-      $item.find(".enum_name_input").each(function (i) {
-        enumerators.push([$(this).val(), $item.find(".enum_value_input").eq(i).val() || ""])
-      })
-      formalization["enumerators"] = enumerators
-    } else {
-      formalization["scope"] = $item.find(".scope_selector").val()
-      formalization["pattern"] = $item.find(".pattern_selector").val()
-      formalization["is_constraint"] = $item.find(".is-constraint-checkbox").is(":checked")
-      formalization["expression_mapping"] = {}
-      $item.find("textarea.reqirement-variable").each(function () {
-        const title = $(this).attr("title")
-        if (title) formalization["expression_mapping"][title] = $(this).val()
-      })
-    }
-
-    formalizations[id] = formalization
-  })
-
   // Store the order of the formalizations to be loaded
   let load_order = {}
   $(".accordion-item").each(function (idx) {
@@ -703,67 +606,23 @@ function store_requirement(requirements_table) {
   })
 
   sendTelemetry("requirements", req_id, "save")
-  const committedFormalizations = Object.entries(formalizations).filter(
-    ([id]) => !store.isCreated("formalization", id) && !store.isCreated("variable", id),
-  )
-  $.when(
-    store.commitDeletes(req_id, "formalization"),
-    store.commitDeletes(req_id, "variable"),
-    store.commitCreated(req_id, "formalization"),
-    store.commitCreated(req_id, "variable"),
-  ).then(() =>
-    patch_edited_cards(req_id, committedFormalizations),
-  ).then(() =>
+  store.commit(req_id).then(() =>
     api.patchRequirement(req_id, {
       tags: Object.fromEntries(tag_comments),
       status: req_status,
       formalizations_order: store.resolveKeys(load_order),
       description: $("#description_editor").val(),
     }),
-  ).done(function (data) {
-    requirement_modal_content.LoadingOverlay("hide", true)
+  ).then(function (data) {
     requirements_table.row(associated_row_id).data(data)
     $("#requirement_modal").data("unsaved_changes", false)
     Modal.getOrCreateInstance(document.querySelector("#requirement_modal")).hide()
     update_logs()
-  }).fail(function (err) {
+  }, function (err) {
+    handle_save_error(renderer, $("#formalization_accordion"), err)
+  }).finally(function () {
     requirement_modal_content.LoadingOverlay("hide", true)
-    if (err?.responseJSON?.errors) {
-      show_save_errors(err.responseJSON.errors)
-      return
-    }
-    alert(`Save failed (${err?.status}): ${err?.responseJSON?.errormsg || err?.statusText || "Unknown error"}`)
   })
-}
-
-async function patch_edited_cards(req_id, cards) {
-  const results = await Promise.allSettled(
-    cards.map(([id, entry]) => api.patchFormalization(req_id, store.resolveId(id), entry)),
-  )
-  const errors = {}
-  results.forEach((result, i) => {
-    const [id] = cards[i]
-    if (result.status === "fulfilled") {
-      $(`#formalization_accordion > .accordion-item[data-id="${id}"]`).removeClass("draft")
-    } else {
-      errors[id] = result.reason?.responseJSON?.errormsg || result.reason?.statusText
-    }
-  })
-  if (Object.keys(errors).length) {
-    throw { responseJSON: { errors } }
-  }
-}
-
-function show_save_errors(errors) {
-  const items = Object.entries(errors).map(([temp_id, message]) => {
-    const card = $(`#formalization_accordion > .accordion-item[data-id="${temp_id}"]`)
-    card.addClass("border-danger")
-    return { name: card.find(".accordion-button").first().text().trim() || temp_id, message }
-  })
-  const toast = $(Mustache.render(renderer.getTemplate("save_error_toast"), { errors: items }).trim())
-  $("#save_error_toasts").append(toast)
-  toast[0].addEventListener("hidden.bs.toast", () => toast.remove())
-  Toast.getOrCreateInstance(toast[0], { autohide: false }).show()
 }
 
 /**
@@ -1213,12 +1072,7 @@ function init_modal() {
   })
 
   $("#add_copied_formalization").click(function () {
-    const cookie = getCookie("copied_formalization")
-    let formalization = {}
-    if (cookie) {
-      formalization = JSON.parse(cookie)
-    }
-    add_formalization(formalization)
+    add_formalization(read_copied_formalization())
   })
 
   document.querySelectorAll(".modal").forEach((modal) =>
@@ -1243,19 +1097,7 @@ function init_modal() {
   })
 
   // Initialize variables.
-  update_vars()
-}
-
-function getCookie(name) {
-  const value = `; ${document.cookie}`
-  const parts = value.split(`; ${name}=`)
-  if (parts.length === 2) return parts.pop().split(";").shift()
-}
-
-function setCopyBtnEnable() {
-  const cookie = getCookie("copied_formalization")
-  const button = document.getElementById("add_copied_formalization")
-  button.disabled = !cookie
+  refresh_cards()
 }
 
 /**
@@ -1320,6 +1162,13 @@ async function load_requirement(row_idx) {
     const rendered_descr = marked(data.desc_highlighted, { sanitize: false })
     $("#description_display").html(rendered_descr)
     $("#description_editor").val(data.desc)
+    const original_desc = (data.original_desc || "").trim()
+    $("#description_editor")
+      .off("input.edited")
+      .on("input.edited", function () {
+        $("#desc_edited_badge").prop("hidden", $(this).val().trim() === original_desc)
+      })
+      .trigger("input.edited")
     api.highlightDescription(data.id, data.original_desc || "").done(function (resp) {
       $("#description_original_display").html(marked(resp.desc_highlighted, { sanitize: false }))
     }).fail(function () {
@@ -1347,9 +1196,8 @@ async function load_requirement(row_idx) {
           $("#formalization_accordion").append($formalization)
         })
     }).done(function () {
-      update_vars()
       bind_var_autocomplete()
-      update_formalization()
+      refresh_cards()
       $(".constraint-badge").each(function () {
         new Popover(this, { trigger: "hover focus", placement: "top" })
       })
@@ -1545,8 +1393,7 @@ function add_formalization(formalizationData = {}) {
   const $container = renderer.build("formalization", entry)
   $container.addClass("draft")
   $("#formalization_accordion").append($container)
-  update_vars()
-  update_formalization()
+  refresh_cards()
   update_logs()
   bind_var_autocomplete()
   setCopyBtnEnable()
@@ -1556,8 +1403,7 @@ function delete_variable(id, $card) {
   store.delete("variable", id)
   $card.remove()
   console.log(store)
-  update_vars()
-  update_formalization()
+  refresh_cards()
   update_logs()
   const hasUnsavedChanges = !store.hasNoDrafts("variable")
   $("#requirement_modal").data("unsaved_changes", hasUnsavedChanges)
@@ -1567,228 +1413,16 @@ function delete_formalization(formal_id, card) {
   store.delete("formalization", formal_id)
   console.log(store)
   card.remove()
-  update_vars()
-  update_formalization()
+  refresh_cards()
   const hasUnsavedChanges = !store.hasNoDrafts("formalization")
   console.log(hasUnsavedChanges)
   $("#requirement_modal").data("unsaved_changes", hasUnsavedChanges)
 }
 
-function copy_formalization(formal_id) {
-  let formalization = {}
-  $(".formalization_card").each(function () {
-    if ($(this).attr("title") === formal_id) {
-      formalization["id"] = $(this).attr("title")
-      formalization["text"] = $(this).find(`#current_formalization_textarea${formal_id}`).text().trim()
-      $(this)
-        .find("select")
-        .each(function () {
-          if ($(this).hasClass("scope_selector")) {
-            formalization["scope"] = $(this).val()
-          }
-          if ($(this).hasClass("pattern_selector")) {
-            formalization["pattern"] = $(this).val()
-          }
-        })
-
-      // is_constraint checkbox
-      formalization["is_constraint"] = $(this)
-        .closest(".accordion-item")
-        .find(".is-constraint-checkbox")
-        .is(":checked")
-
-      // Expressions
-      $(this)
-        .find("textarea.reqirement-variable")
-        .each(function () {
-          const title = $(this).attr("title")
-          if (title) formalization[`expr_${title}`] = $(this).val()
-        })
-    }
-  })
-
-  const d = new Date()
-  d.setTime(d.getTime() + 8 * 3600 * 1000)
-  let expires = "expires=" + d.toUTCString()
-  document.cookie = "copied_formalization=" + JSON.stringify(formalization) + ";" + expires + ";path=/"
-  localStorage.setItem("cookieUpdate", Date.now())
-  setCopyBtnEnable()
-  // TODO give some feedback
-}
-
-/**
- * Updates the formalization textarea based on the selected scope and expressions in P, Q, R, S, T, ... .
- */
-function update_formalization() {
-  $(".formalization_card").each(function () {
-    // Fetch attributes
-    const formalization_id = $(this).attr("title")
-
-    let formalization = ""
-    let formalization_textarea = $("#current_formalization_textarea" + formalization_id)
-    const selected_scope = $("#requirement_scope" + formalization_id)
-      .find("option:selected")
-      .text()
-      .replace(/\s\s+/g, " ")
-    const selected_pattern = $("#requirement_pattern" + formalization_id)
-      .find("option:selected")
-      .text()
-      .replace(/\s\s+/g, " ")
-
-    if (selected_scope !== "None" && selected_pattern !== "None") {
-      formalization = selected_scope + ", " + selected_pattern + "."
-    }
-
-    // Update formalization with variables.
-    let var_p = $("#formalization_var_p" + formalization_id)
-      .val()
-      .trim()
-    let var_q = $("#formalization_var_q" + formalization_id)
-      .val()
-      .trim()
-    let var_r = $("#formalization_var_r" + formalization_id)
-      .val()
-      .trim()
-    let var_s = $("#formalization_var_s" + formalization_id)
-      .val()
-      .trim()
-    let var_t = $("#formalization_var_t" + formalization_id)
-      .val()
-      .trim()
-    let var_u = $("#formalization_var_u" + formalization_id)
-      .val()
-      .trim()
-    let var_v = $("#formalization_var_v" + formalization_id)
-      .val()
-      .trim()
-
-    if (var_p.length > 0) {
-      formalization = formalization.replace(/{P}/g, parse_vars_to_link(var_p))
-    }
-    if (var_q.length > 0) {
-      formalization = formalization.replace(/{Q}/g, parse_vars_to_link(var_q))
-    }
-    if (var_r.length > 0) {
-      formalization = formalization.replace(/{R}/g, parse_vars_to_link(var_r))
-    }
-    if (var_s.length > 0) {
-      formalization = formalization.replace(/{S}/g, parse_vars_to_link(var_s))
-    }
-    if (var_t.length > 0) {
-      formalization = formalization.replace(/{T}/g, parse_vars_to_link(var_t))
-    }
-    if (var_u.length > 0) {
-      formalization = formalization.replace(/{U}/g, parse_vars_to_link(var_u))
-    }
-    if (var_v.length > 0) {
-      formalization = formalization.replace(/{V}/g, parse_vars_to_link(var_v))
-    }
-
-    formalization_textarea.html(formalization)
-    autosize.update(formalization_textarea)
-  })
-  $("#requirement_modal").data("unsaved_changes", true)
-}
-
-/**
- * Replace variables in a formalization string by links to that variable.
- * Only if variable is available in the global "available_vars" array.
- * Example: foo || bar -> <a href ...>foo</a> || <a href ...>bar</a>
- * @param formal_string
- * @returns {string}
- */
-function parse_vars_to_link(formal_string) {
-  let result = ""
-
-  // Split the formalization string on possible variable delimiters given by the boogie grammar.
-  // We enclose the regular expression by /()/g to yield the delimiters itself: We want to keep them in the result.
-  formal_string.split(/([\s&<>!()=:\[\]{}\-|+*,])/g).forEach(function (chunk) {
-    if (available_vars.includes(chunk)) {
-      let query = "?command=search&col=1&q=%5C%22" + chunk + "%5C%22"
-      result +=
-        '<a href="./variables' +
-        query +
-        '" target="_blank"' +
-        '  title="Go to declaration of ' +
-        chunk +
-        '" class="alert-link">' +
-        chunk +
-        "</a>"
-    } else {
-      // We need to escape potential HTML special chars to prevent a broken display.
-      result += utils.escapeHtml(chunk)
-    }
-  })
-  return result
-}
-
-/**
- * Enable/disable the active variables (P, Q, R, ...) in the requirement modal based on scope and pattern.
- */
-function update_vars() {
-  $(".requirement_var_group").each(function () {
-    $(this).hide()
-    $(this).removeClass("type-error")
-  })
-
-  $(".formalization_card").each(function () {
-    // Fetch attributes
-    const formalization_id = $(this).attr("title")
-    const selected_scope = $("#requirement_scope" + formalization_id).val()
-    const selected_pattern = $("#requirement_pattern" + formalization_id).val()
-    let header = $("#formalization_heading-formalization-" + formalization_id)
-    let var_p = $("#requirement_var_group_p" + formalization_id)
-    let var_q = $("#requirement_var_group_q" + formalization_id)
-    let var_r = $("#requirement_var_group_r" + formalization_id)
-    let var_s = $("#requirement_var_group_s" + formalization_id)
-    let var_t = $("#requirement_var_group_t" + formalization_id)
-    let var_u = $("#requirement_var_group_u" + formalization_id)
-    let var_v = $("#requirement_var_group_v" + formalization_id)
-
-    // Set the red boxes for type inference failed expressions.
-    if (formalization_id in type_inference_errors) {
-      for (let i = 0; i < type_inference_errors[formalization_id].length; i++) {
-        $("#formalization_var_" + type_inference_errors[formalization_id][i] + formalization_id).addClass("type-error")
-        header.addClass("type-error-head")
-      }
-    } else {
-      header.removeClass("type-error-head")
-    }
-
-    switch (selected_scope) {
-      case "BEFORE":
-      case "AFTER":
-        var_p.show()
-        break
-      case "BETWEEN":
-      case "AFTER_UNTIL":
-        var_p.show()
-        var_q.show()
-        break
-      default:
-        break
-    }
-
-    Object.keys(_PATTERNS[selected_pattern]["env"]).forEach(function (key) {
-      switch (key) {
-        case "R":
-          var_r.show()
-          break
-        case "S":
-          var_s.show()
-          break
-        case "T":
-          var_t.show()
-          break
-        case "U":
-          var_u.show()
-          break
-        case "V":
-          var_v.show()
-          break
-      }
-    })
-  })
+function refresh_cards() {
+  const $accordion = $("#formalization_accordion")
+  update_var_groups($accordion, type_inference_errors)
+  update_previews($accordion, available_vars)
 }
 
 function load_tags() {

@@ -1,5 +1,17 @@
+import ApiClient from "./api/ApiClient.js"
+import { AVAILABLE_VARIABLE_TYPES, VARIABLE_NAME_RE } from "./available-variable-types.js"
+import TemplateRenderer from "./template/TemplateRenderer.js"
+import TrackedStore from "./store/TrackedStore.js"
+import { FORMALIZATION_TYPE, read_formalization_card, update_previews, update_var_groups } from "./formalizations/formalization-card.js"
+import {
+    bind_card_events,
+    handle_save_error,
+    read_copied_formalization,
+    setCopyBtnEnable,
+} from "./formalizations/card-accordion.js"
 require('gasparesganga-jquery-loading-overlay');
-const {Modal} = require("bootstrap");
+const {Modal, Tab, Toast} = require("bootstrap");
+const { marked } = require("marked")
 
 require('datatables.net-bs5');
 require('datatables.net-select-bs5');
@@ -15,7 +27,22 @@ let utils = require('./hanfor-utils');
 const {enableColumnResize} = require('./column-resize.js');
 
 // Globals
-import {AVAILABLE_VARIABLE_TYPES} from './available-variable-types.js';
+const api = new ApiClient()
+const renderer = new TemplateRenderer({baseUrl: "/static/templates/formalizations"})
+renderer.registerType("formalization", {
+    ...FORMALIZATION_TYPE,
+    defaults: {...FORMALIZATION_TYPE.defaults, variable_constraint: true},
+})
+const store = new TrackedStore()
+store.registerType("formalization", {
+    readDOM(id) {
+        const $item = $(`#formalization_accordion > .accordion-item[data-id="${id}"]`)
+        return $item.length ? {temp_id: String(id), ...read_formalization_card($item)} : null
+    },
+    persistCreate: (vid, drafts) => api.createVariableConstraints(vid, drafts),
+    persistDelete: (vid, cid) => api.deleteVariableConstraint(vid, cid),
+    persistPatch: (vid, cid, entry) => api.patchVariableConstraint(vid, cid, entry),
+})
 let search_autocomplete = [
     ":AND:",
     ":OR:",
@@ -26,7 +53,7 @@ let search_autocomplete = [
     ":COL_INDEX_04:"
 ];
 let var_search_string = sessionStorage.getItem('var_search_string');
-let type_inference_errors = [];
+let type_inference_errors = {};
 const {SearchNode} = require('./datatables-advanced-search.js');
 let search_tree = undefined;
 let visible_columns = [true, true, true, true, true];
@@ -53,8 +80,7 @@ function update_search() {
 
 function validateNameInput($input) {
     const val = $input.val().trim();
-    const re = /^[a-zA-Z][a-zA-Z0-9_.]*$/;
-    if (val && !re.test(val)) {
+    if (val && !VARIABLE_NAME_RE.test(val)) {
         $input.addClass("is-invalid");
         return false;
     }
@@ -87,39 +113,13 @@ function store_variable(variables_table) {
     const var_name = $('#variable_name').val();
     const var_name_old = $('#variable_name_old').val();
     const var_type = $('#variable_type').val();
-    const var_type_old = $('#variable_type_old').val();
     const associated_row_id = parseInt($('#modal_associated_row_index').val());
-    const occurrences = $('#occurences').val();
     const const_val = $('#variable_value').val();
-    const const_val_old = $('#variable_value_old').val();
-    const updated_constraints = $('#variable_constraint_updated').val();
     const belongs_to_enum = $('#belongs_to_enum').val();
-    const belongs_to_enum_old = $('#belongs_to_enum_old').val();
 
-    // Fetch the constraints
-    let constraints = {};
-    $('.formalization_card').each(function () {
-        // Scope and Pattern
-        let constraint = {};
-        constraint['id'] = $(this).attr('title');
-        $(this).find('select').each(function () {
-            if ($(this).hasClass('scope_selector')) {
-                constraint['scope'] = $(this).val();
-            }
-            if ($(this).hasClass('pattern_selector')) {
-                constraint['pattern'] = $(this).val();
-            }
-        });
-
-        // Expressions
-        constraint['expression_mapping'] = {};
-        $(this).find("textarea.reqirement-variable").each(function () {
-            if ($(this).attr('title') !== '')
-                constraint['expression_mapping'][$(this).attr('title')] = $(this).val();
-        });
-
-        constraints[constraint['id']] = constraint;
-    });
+    const vid = $('#variable_id').val();
+    const $accordion = $('#formalization_accordion');
+    const constraints_changed = !store.hasNoDrafts('formalization');
 
     // Process enumerators in case we have an enum
     let enumerators = [];
@@ -135,98 +135,31 @@ function store_variable(variables_table) {
     // TODO use variable UUID
     sendTelemetry("variables", var_name_old, "save")
 
-    // Store the variable.
-    $.post("api/var/update",
-        {
+    // Store the constraints, then the variable.
+    store.commit(vid).then(() =>
+        api.patchVariable(vid, {
             name: var_name,
-            name_old: var_name_old,
             type: var_type,
             const_val: const_val,
-            const_val_old: const_val_old,
-            type_old: var_type_old,
-            occurrences: occurrences,
-            constraints: JSON.stringify(constraints),
-            updated_constraints: updated_constraints,
-            enumerators: JSON.stringify(enumerators),
+            enumerators: enumerators,
             belongs_to_enum: belongs_to_enum,
-            belongs_to_enum_old: belongs_to_enum_old
-        },
-        // Update var table on success or show an error message.
-        function (data) {
-            var_modal_content.LoadingOverlay('hide', true);
-            if (data['success'] === false) {
-                alert(data['errormsg']);
-            } else {
-                let modal = $('#variable_modal')
-                modal.data('unsaved_changes', false);
-                if (data.rebuild_table) {
-                    //location.reload();
-                    Modal.getOrCreateInstance(modal).hide()
-                    $('#variables_table').DataTable().ajax.reload(null, false)
-                } else {
-                    variables_table.row(associated_row_id).data(data.data).draw();
-                    Modal.getOrCreateInstance(modal).hide()
-                }
-            }
-        });
-}
-
-/**
- * Start a new import session (redirect to the session on success).
- */
-function start_import_session() {
-    let variable_import_modal = $('#variable_import_modal');
-    let sess_name = $('#variable_import_sess_name').val();
-    let sess_revision = $('#variable_import_sess_revision').val();
-
-    variable_import_modal.LoadingOverlay('show');
-
-    $.post("api/var/start_import_session",
-        {
-            sess_name: sess_name,
-            sess_revision: sess_revision
-        },
-        function (data) {
-            variable_import_modal.LoadingOverlay('hide', true);
-            if (data['success'] === false) {
-                alert(data['errormsg']);
-            } else {
-                window.location.href = base_url + "variable_import/" + data['session_id'];
-            }
-        });
-}
-
-/**
- * Open modal for the user to trigger variable import.
- * @param sess_name
- * @param sess_revision
- */
-function open_import_modal(sess_name, sess_revision) {
-    // Prepare requirement Modal
-    let variable_import_modal = $('#variable_import_modal');
-    $('#variable_import_sess_name').val(sess_name);
-    $('#variable_import_sess_revision').val(sess_revision);
-    $('#variable_import_modal_title').html('Import from Session: ' + sess_name + ' at: ' + sess_revision);
-
-    //variable_import_modal.modal('show');
-    Modal.getOrCreateInstance(variable_import_modal).show();
-
-    // Load informations about selected var collection
-    variable_import_modal.LoadingOverlay('show');
-    $.post("api/var/var_import_info",
-        {
-            sess_name: sess_name,
-            sess_revision: sess_revision
-        },
-        function (data) {
-            variable_import_modal.LoadingOverlay('hide', true);
-            if (data['success'] === false) {
-                alert(data['errormsg']);
-            } else {
-                $('#import_tot_number').html('Total:\t' + data['tot_vars'] + ' Variables.');
-                $('#import_new_number').html('New:\t' + data['new_vars'] + ' Variables.');
-            }
-        });
+            description: $('#variable_description_editor').val()
+        }),
+    ).then(function (data) {
+        let modal = $('#variable_modal')
+        modal.data('unsaved_changes', false);
+        if (data.rebuild_table || constraints_changed) {
+            Modal.getOrCreateInstance(modal).hide()
+            $('#variables_table').DataTable().ajax.reload(null, false)
+        } else {
+            variables_table.row(associated_row_id).data({...variables_table.row(associated_row_id).data(), ...data.data}).draw();
+            Modal.getOrCreateInstance(modal).hide()
+        }
+    }, function (err) {
+        handle_save_error(renderer, $accordion, err);
+    }).finally(function () {
+        var_modal_content.LoadingOverlay('hide', true);
+    });
 }
 
 /**
@@ -235,250 +168,61 @@ function open_import_modal(sess_name, sess_revision) {
  * @param del
  */
 function apply_multi_edit(variables_table, del = false) {
+    const change_type = $('#multi-change-type-input').val().trim();
+    const selected = variables_table.rows({selected: true}).data().toArray();
+    if (selected.length === 0) {
+        alert('No variables selected.');
+        return;
+    }
+    if (!del && !change_type) return;
+
     let page = $('body');
     page.LoadingOverlay('show');
-    let change_type = $('#multi-change-type-input').val().trim();
-    let selected_vars = [];
-    variables_table.rows({selected: true}).every(function () {
-        let d = this.data();
-        selected_vars.push(d['name']);
-    });
-
-    // Update selected vars.
-    $.post("api/var/multi_update",
-        {
-            change_type: change_type,
-            selected_vars: JSON.stringify(selected_vars),
-            del: del
-        },
-        // Update requirements table on success or show an error message.
-        function (data) {
-            page.LoadingOverlay('hide', true);
-            if (data['success'] === false) {
-                alert(data['errormsg']);
-            } else {
-                location.reload();
-            }
-        });
-}
-
-/**
- * Enable/disable the active variables (P, Q, R, ...) in the requirement modal based on scope and pattern.
- */
-function update_displayed_constraint_inputs() {
-    $('.requirement_var_group').each(function () {
-        $(this).hide();
-    });
-
-    $('.formalization_card').each(function () {
-        // Fetch attributes
-        const formalization_id = $(this).attr('title');
-        const selected_scope = $('#requirement_scope' + formalization_id).val();
-        const selected_pattern = $('#requirement_pattern' + formalization_id).val();
-        let var_p = $('#requirement_var_group_p' + formalization_id);
-        let var_q = $('#requirement_var_group_q' + formalization_id);
-        let var_r = $('#requirement_var_group_r' + formalization_id);
-        let var_s = $('#requirement_var_group_s' + formalization_id);
-        let var_t = $('#requirement_var_group_t' + formalization_id);
-        let var_u = $('#requirement_var_group_u' + formalization_id);
-        let var_v = $('#requirement_var_group_v' + formalization_id);
-
-        switch (selected_scope) {
-            case 'BEFORE':
-            case 'AFTER':
-                var_p.show();
-                break;
-            case 'BETWEEN':
-            case 'AFTER_UNTIL':
-                var_p.show();
-                var_q.show();
-                break;
-            default:
-                break;
-        }
-
-        Object.keys(_PATTERNS[selected_pattern]['env']).forEach(function (key) {
-            switch (key) {
-                case 'R':
-                    var_r.show();
-                    break;
-                case 'S':
-                    var_s.show();
-                    break;
-                case 'T':
-                    var_t.show();
-                    break;
-                case 'U':
-                    var_u.show();
-                    break;
-                case 'V':
-                    var_v.show();
-                    break;
-            }
-        });
+    const requests = selected.map(variable =>
+        del ? api.deleteVariable(variable.id) : api.patchVariable(variable.id, {type: change_type})
+    );
+    Promise.allSettled(requests).then(function (results) {
+        const failed = results
+            .map((result, i) => [result, selected[i]])
+            .filter(([result]) => result.status === 'rejected')
+            .map(([result, variable]) =>
+                `${variable.name}: ${result.reason?.responseJSON?.errormsg || result.reason?.statusText}`);
+        page.LoadingOverlay('hide', true);
+        if (failed.length) alert(failed.join('\n'));
+        location.reload();
     });
 }
 
-/**
- * Updates the formalization textarea based on the selected scope and expressions in P, Q, R, S, T, U, V.
- */
-function update_formalization(changes = true) {
-    $('.formalization_card').each(function () {
-        // Fetch attributes
-        const formalization_id = $(this).attr('title');
-
-        let formalization = '';
-        const selected_scope = $('#requirement_scope' + formalization_id).find('option:selected').text().replace(/\s\s+/g, ' ');
-        const selected_pattern = $('#requirement_pattern' + formalization_id).find('option:selected').text().replace(/\s\s+/g, ' ');
-
-        if (selected_scope !== 'None' && selected_pattern !== 'None') {
-            formalization = selected_scope + ', ' + selected_pattern + '.';
-        }
-
-        // Update formalization with variables.
-        let var_p = $('#formalization_var_p' + formalization_id).val();
-        let var_q = $('#formalization_var_q' + formalization_id).val();
-        let var_r = $('#formalization_var_r' + formalization_id).val();
-        let var_s = $('#formalization_var_s' + formalization_id).val();
-        let var_t = $('#formalization_var_t' + formalization_id).val();
-        let var_u = $('#formalization_var_u' + formalization_id).val();
-        let var_v = $('#formalization_var_v' + formalization_id).val();
-
-        if (var_p.length > 0) {
-            formalization = formalization.replace(/{P}/g, var_p);
-        }
-        if (var_q.length > 0) {
-            formalization = formalization.replace(/{Q}/g, var_q);
-        }
-        if (var_r.length > 0) {
-            formalization = formalization.replace(/{R}/g, var_r);
-        }
-        if (var_s.length > 0) {
-            formalization = formalization.replace(/{S}/g, var_s);
-        }
-        if (var_t.length > 0) {
-            formalization = formalization.replace(/{T}/g, var_t);
-        }
-        if (var_u.length > 0) {
-            formalization = formalization.replace(/{U}/g, var_u);
-        }
-        if (var_v.length > 0) {
-            formalization = formalization.replace(/{V}/g, var_v);
-        }
-
-        $('#current_formalization_textarea' + formalization_id).val(formalization);
-
-        // Update visual representation of type inference errors.
-        let header = $('#formalization_heading' + formalization_id);
-        if (formalization_id in type_inference_errors) {
-            for (let i = 0; i < type_inference_errors[formalization_id].length; i++) {
-                $('#formalization_var_' + type_inference_errors[formalization_id][i] + formalization_id)
-                    .addClass('type-error');
-                header.addClass('type-error-head');
-            }
-        } else {
-            header.removeClass('type-error-head');
-        }
-    });
-    $('#variable_constraint_updated').val('true');
-
-    if (changes) {
-        $('#variable_modal').data('unsaved_changes', true);
-    }
+function refresh_cards() {
+    const variable_names = $('#variables_table').DataTable().rows().data().toArray().map(variable => variable.name);
+    const $accordion = $('#formalization_accordion');
+    update_var_groups($accordion, type_inference_errors);
+    update_previews($accordion, variable_names);
 }
 
-function delete_constraint(constraint_id) {
-    let requirement_modal_content = $('.modal-content');
-    requirement_modal_content.LoadingOverlay('show');
-    const var_name = $('#variable_name').val();
-    $.post("api/var/del_constraint",
-        {
-            name: var_name,
-            constraint_id: constraint_id
-        },
-        function (data) {
-            requirement_modal_content.LoadingOverlay('hide', true);
-            if (data['success'] === false) {
-                alert(data['errormsg']);
-            } else {
-                $('#formalization_accordion').html(data['html']);
-            }
-        }).done(function () {
-        update_displayed_constraint_inputs();
-        update_formalization(false);
-        bind_expression_buttons();
-    });
+async function load_constraints(vid) {
+    await renderer.ready();
+    const constraints = await api.getVariableConstraints(vid);
+    type_inference_errors = Object.fromEntries(constraints
+        .filter(constraint => constraint.type_inference_errors.length)
+        .map(constraint => [constraint.id, constraint.type_inference_errors]));
+    $('#formalization_accordion').html('')
+        .append(constraints.map(constraint => renderer.build('formalization', constraint)));
+    refresh_cards();
+    $('#variable_modal').data('unsaved_changes', false);
 }
 
-function bind_expression_buttons() {
-    $('.formalization_selector').change(function () {
-        update_displayed_constraint_inputs();
-        update_formalization();
-    });
-    $('.reqirement-variable, .req_var_type').change(function () {
-        update_formalization();
-    });
-
-    // $('.delete_formalization').confirmation({
-    //     rootSelector: '.delete_formalization'
-    // }).click(function () {
-    //     delete_constraint($(this).attr('name'));
-    // });
-
-    $('.delete_formalization').bootstrapConfirmButton({
-        onConfirm: function () {
-            delete_constraint($(this).attr('name'))
-        }
-    })
+function add_constraint(entry = {}) {
+    const $card = renderer.build('formalization', {...entry, id: store.create('formalization')});
+    $card.addClass('draft');
+    $('#formalization_accordion').append($card);
+    refresh_cards();
 }
 
-function add_constraint() {
-    // Request a new Constraint/Formalization. And add its edit elements to the modal.
-    let var_modal_content = $('.modal-content');
-    var_modal_content.LoadingOverlay('show');
-
-    // Get data.
-    const var_name = $('#variable_name').val();
-
-    // Store the variable.
-    $.post("api/var/new_constraint",
-        {
-            name: var_name
-        },
-        // Update var table on success or show an error message.
-        function (data) {
-            var_modal_content.LoadingOverlay('hide', true);
-            let constraint = $(data['html'])
-            if (data['success'] === false) {
-                alert(data['errormsg']);
-            } else {
-                $('#formalization_accordion .no-constraints-placeholder').remove();
-                constraint.appendTo('#formalization_accordion');
-            }
-        }).done(function () {
-        update_displayed_constraint_inputs();
-        update_formalization(false);
-        bind_expression_buttons();
-    });
-}
-
-function get_variable_constraints_html(var_name) {
-    $.post("api/var/get_constraints_html",
-        {
-            name: var_name
-        },
-        function (data) {
-            if (data['success'] === false) {
-                alert(data['errormsg']);
-            } else {
-                type_inference_errors = data.type_inference_errors;
-                $('#formalization_accordion').html(data['html']);
-            }
-        }).done(function () {
-        update_displayed_constraint_inputs();
-        update_formalization(false);
-        bind_expression_buttons();
-    });
+function delete_constraint(id, $card) {
+    store.delete('formalization', id);
+    $card.remove();
+    refresh_cards();
 }
 
 function is_constraint_link(name) {
@@ -539,25 +283,15 @@ function show_enumerators_in_modal(revert = false) {
     }
 }
 
-function load_enumerators_to_modal(var_name) {
-    $.post("api/var/get_enumerators",
-        {
-            name: var_name
-        },
-        function (data) {
-            if (data['success'] === false) {
-                alert(data['errormsg']);
-            } else {
-                // Remove prefix from Enumerators for display.
-                $.each(data['enumerators'], function (index, item) {
-                    const stripped_name = item[0].substr(var_name.length + 1);
-                    add_enumerator_template(stripped_name, item[1]);
-                })
-            }
-        }).done(function () {
-        update_displayed_constraint_inputs();
-        update_formalization(false);
-        bind_expression_buttons();
+function load_enumerators_to_modal(var_id, var_name) {
+    api.getEnumerators(var_id).done(function (data) {
+        // Remove prefix from Enumerators for display.
+        $.each(data['enumerators'], function (index, item) {
+            const stripped_name = item[0].substr(var_name.length + 1);
+            add_enumerator_template(stripped_name, item[1], item[2]);
+        })
+    }).fail(function (err) {
+        alert(err?.responseJSON?.errormsg || err?.statusText);
     });
 }
 
@@ -575,9 +309,8 @@ function load_variable(row_idx) {
 
     // Meta information
     $('#modal_associated_row_index').val(row_idx);
+    $('#variable_id').val(data.id);
     $('#variable_name_old').val(data.name);
-    $('#variable_type_old').val(data.type);
-    $('#occurences').val(data.used_by);
 
     // Visible information
     $('#variable_modal_title').html('Variable: ' + data.name);
@@ -585,31 +318,29 @@ function load_variable(row_idx) {
 
     let type_input = $('#variable_type');
     let variable_value = $('#variable_value');
-    let variable_value_old = $('#variable_value_old');
     let belongs_to_enum = $('#belongs_to_enum');
-    let belongs_to_enum_old = $('#belongs_to_enum_old');
     let enumerators = $('#enumerators');
 
     type_input.val(data.type);
+    $('#variable_description_editor').val(data.description || '');
+    $('#variable_description_display').html(marked(data.description || ''));
+    Tab.getOrCreateInstance(document.querySelector('#var-desc-preview-tab')).show();
+    setCopyBtnEnable();
     variable_value.val('');
-    variable_value_old.val('');
     belongs_to_enum.val('');
-    belongs_to_enum_old.val('');
     enumerators.html('');
 
     if (data.type === 'CONST' || data.type === 'ENUMERATOR_INT' || data.type === 'ENUMERATOR_REAL') {
         show_variable_val_input();
         variable_value.val(data.const_val);
-        variable_value_old.val(data.const_val);
     }
     if (data.type === 'ENUMERATOR_INT' || data.type === 'ENUMERATOR_REAL') {
         show_belongs_to_enum_input();
         belongs_to_enum.val(data.belongs_to_enum);
-        belongs_to_enum_old.val(data.belongs_to_enum);
     }
     if (data.type === 'ENUM_REAL' || data.type === 'ENUM_INT') {
         show_enumerators_in_modal();
-        load_enumerators_to_modal(data.name);
+        load_enumerators_to_modal(data.id, data.name);
     }
 
     type_input.autocomplete({
@@ -624,7 +355,7 @@ function load_variable(row_idx) {
     validateTypeInput($('#variable_type'));
 
     // Load constraints
-    get_variable_constraints_html(data.name);
+    load_constraints(data.id).catch(err => alert(err?.responseJSON?.errormsg || err?.statusText || err));
     // TODO send variable UUID
     sendTelemetry("variables", data.name, "open")
 
@@ -636,49 +367,40 @@ function add_variable_via_modal() {
     const new_variable_name = $('#new_variable_name').val();
     const new_variable_type = $('#new_variable_type').val();
     const new_variable_value = $('#new_variable_const_value').val();
-    $.post("api/var/add_new_variable",
-        {
-            name: new_variable_name,
-            type: new_variable_type,
-            value: new_variable_value
-        },
-        function (data) {
-            if (data['success'] === false) {
-                alert(data['errormsg']);
-            } else {
-                location.reload();
-                $('#new_variable_name').val("")
-            }
-        });
+    api.createVariable({
+        name: new_variable_name,
+        type: new_variable_type,
+        value: new_variable_value
+    }).done(function () {
+        location.reload();
+        $('#new_variable_name').val("")
+    }).fail(function (err) {
+        alert(err?.responseJSON?.errormsg || err?.statusText);
+    });
 }
 
-function add_enumerator_template(name, value) {
+function add_enumerator_template(name, value, id = '') {
     const enumerator_template = `
         <div class="input-group enumerator-input">
             <span class="input-group-prepend input-group-text">Name</span>
             <input class="form-control enum_name_input" type="text" value="${name}">
             <span class="input-group-prepend input-group-text">Value</span>
             <input class="form-control enum_value_input" type="number" step="any" value="${value}">
-            <buttton type="button" class="btn btn-danger input-group-append del_enum" data-name="${name}">Delete</buttton>
+            <buttton type="button" class="btn btn-danger input-group-append del_enum" data-id="${id}">Delete</buttton>
         </div>`;
     $('#enumerators').append(enumerator_template);
 }
 
-function delete_enumerator(enum_name, enumerator_name, enum_dom) {
+function delete_enumerator(enumerator_id, enum_dom) {
     let var_modal = $('#variable_modal');
     var_modal.LoadingOverlay('show');
-    $.post("api/var/del_var",
-        {
-            name: enum_name + '_' + enumerator_name
-        },
-        function (data) {
-            var_modal.LoadingOverlay('hide', true);
-            if (data['success'] === false) {
-                alert(data['errormsg']);
-            } else {
-                enum_dom.remove();
-            }
-        });
+    api.deleteVariable(enumerator_id).done(function () {
+        enum_dom.remove();
+    }).fail(function (err) {
+        alert(err?.responseJSON?.errormsg || err?.statusText);
+    }).always(function () {
+        var_modal.LoadingOverlay('hide', true);
+    });
 }
 
 /**
@@ -751,7 +473,7 @@ $(document).ready(function () {
         "responsive": true,
         "lengthMenu": [[10, 50, 100, 500, -1], [10, 50, 100, 500, "All"]],
         "dom": 'r<"dt-table-frame"t><"container"<"row"<"col-md-6"li><"col-md-6"p>>>',
-        "ajax": "api/var/gets",
+        "ajax": (data, callback) => api.getVariables().done(callback),
         "deferRender": true,
         "columns": [
             {
@@ -982,18 +704,6 @@ $(document).ready(function () {
         }
     });
 
-    // Add listener for importing variables from existing sessions/revisions
-    $('.import_link').on('click', function () {
-        const sess_name = $(this).attr('data-name');
-        const sess_revision = $(this).attr('data-revision');
-
-        open_import_modal(sess_name, sess_revision);
-    });
-
-    $('#start_variable_import_session').click(function () {
-        start_import_session();
-    });
-
     // Multiselect.
     // Select single rows
     $('.select-all-button').on('click', function () {
@@ -1051,8 +761,15 @@ $(document).ready(function () {
 
 
     // Add new Constraint
+    $('#add_copied_formalization').click(function () {
+        add_constraint(read_copied_formalization());
+    });
     $('#add_constraint').click(function () {
         add_constraint();
+    });
+    bind_card_events('#formalization_accordion', {store, onChange: refresh_cards, onDelete: delete_constraint});
+    document.querySelector('#var-desc-preview-tab').addEventListener('shown.bs.tab', function () {
+        $('#variable_description_display').html(marked($('#variable_description_editor').val()));
     });
 
     // Add new variable via modal.
@@ -1067,13 +784,12 @@ $(document).ready(function () {
 
     // Delete enumerator via the enum modal.
     $('#enumerators').on('click', '.del_enum', function () {
-        const enumerator_name = $(this).attr('data-name');
-        const enum_name = $('#variable_name_old').val();
+        const enumerator_id = $(this).attr('data-id');
         let enum_dom = $(this).parent('.enumerator-input');
-        if (enumerator_name.length === 0) {
+        if (enumerator_id.length === 0) {
             enum_dom.remove();
         } else {
-            delete_enumerator(enum_name, enumerator_name, enum_dom);
+            delete_enumerator(enumerator_id, enum_dom);
         }
     }).on('paste', '.enum_name_input', function (e) {
         let pasted_text = e.originalEvent.clipboardData.getData('text');
@@ -1087,10 +803,6 @@ $(document).ready(function () {
             }
             e.preventDefault();
         }
-    });
-
-    $('#generate_req').click(function () {
-        $('#generate_req_form').submit();
     });
 
     // Clear all applied searches.
@@ -1110,24 +822,11 @@ $(document).ready(function () {
         update_new_var_const_value_input();
     });
 
-    $('#import-variables-from-csv-input').change(function () {
-        const file_reader = new FileReader()
-        file_reader.onload = function () {
-            $.ajax({
-                type: 'POST', url: 'api/var/import_csv', data: {
-                    variables_csv_str: file_reader.result
-                }, success: function (response) {
-                    if (response['success'] === false) {
-                        alert(response['errormsg'])
-                        return
-                    }
-
-                    location.reload();
-                }
-            })
-        }
-
-        file_reader.readAsText($('#import-variables-from-csv-input').prop('files')[0]);
+    $('#import-variables-from-csv-input').change(async function () {
+        const csv = await this.files[0].text();
+        api.importVariables(csv)
+            .done(() => location.reload())
+            .fail(e => alert(e.responseJSON?.errormsg || e.statusText));
     })
 });
 
@@ -1138,11 +837,20 @@ function init_modal() {
         modal_closing_routine(event);
     })
 
+    modal[0].addEventListener('hidden.bs.modal', function () {
+        store.reset();
+        document.querySelectorAll('#save_error_toasts .toast').forEach(el => Toast.getOrCreateInstance(el).hide());
+    })
+
     $('#variable_name').change(function () {
         $('#variable_modal').data('unsaved_changes', true);
     })
 
     $('#variable_type').change(function () {
+        $('#variable_modal').data('unsaved_changes', true);
+    })
+
+    $('#variable_description_editor').change(function () {
         $('#variable_modal').data('unsaved_changes', true);
     })
 

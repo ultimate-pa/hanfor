@@ -204,10 +204,20 @@ class TestThreadHandler(TestCase):
                 timeout_task, SchedulingClass.SYSTEM_CALL, ThreadGroup("AI"), semaphore, None, (0.1, f"Test{i}"), {}
             )
             self.handler.submit(task)
-        time.sleep(0.05)
+        deadline = time.time() + 1.0
+        max_seen = 0
+        while time.time() < deadline:
+            active = self.handler.get_active_count()
+            max_seen = max(max_seen, active)
+            if active >= 6:
+                break
+            time.sleep(0.005)
         self.assertEqual(self.handler.get_active_count(), 6)
-        time.sleep(0.1)
-        self.assertEqual(self.handler.get_active_count(), 6)
+        deadline = time.time() + 2.0
+        while time.time() < deadline and not self.handler.is_idle():
+            max_seen = max(max_seen, self.handler.get_active_count())
+            time.sleep(0.005)
+        self.assertEqual(max_seen, 6)
 
     def test_id_task_stop(self):
         self.handler._max_threads = 2

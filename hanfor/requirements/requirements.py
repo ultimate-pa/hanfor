@@ -1,6 +1,5 @@
 import json
 import logging
-import threading
 from contextlib import contextmanager
 
 from flask import Blueprint, render_template, request
@@ -43,6 +42,7 @@ from requirements.subtypes import (
     SubtypeHandler,
     SubtypeNotFound,
     subtype_errors_to_response,
+    write_locked,
 )
 from requirements.desc_highlighting import (
     get_highlighted_desc,
@@ -52,7 +52,6 @@ from requirements.desc_highlighting import (
 
 blueprint = Blueprint("requirements", __name__, template_folder="templates", url_prefix="/")
 api_ns = Namespace("Requirements", "Requirements API description", path="/req", ordered=True)
-_SUBTYPE_WRITE_LOCK = threading.Lock()
 
 
 @blueprint.route("", methods=["GET"])
@@ -72,6 +71,7 @@ def index():
         # TODO: the object refactor will break this - fix later!!
         "requirements/index.html",
         available_variable_types=["CONST"] + list(BoogieType.get_valid_type_names()),
+        variable_name_regex=Variable.NAME_REGEX,
         query=request.args,
         additional_cols=additional_cols,
         default_cols=default_cols,
@@ -136,6 +136,7 @@ class ApiRequirementSingle(Resource):
     @api_ns.response(400, "Bad Request", ErrorMessageModel)
     @nocache
     @subtype_errors_to_response
+    @write_locked
     def patch(self, rid):
         requirement = SubtypeContext.load(rid).requirement
 
@@ -220,6 +221,7 @@ class ApiRequirementSingle(Resource):
 class ApiHighlightDescription(Resource):
     @api_ns.doc(description="Server-side variable highlighting for a description text.")
     @nocache
+    @write_locked
     def post(self, rid):
         body = request.get_json()
         if not body or "description" not in body:
@@ -303,7 +305,8 @@ class ApiFormalizationResource(Resource):
 
     @api_ns.doc(
         description="Changes only the fields in 'data' of the formalization or variable. The other fields "
-        "keep their values. The server finds the subtype from the element. Gives 404 if the ID is not found.",
+        "keep their values. The server finds the subtype from the element. After a variable change, the server "
+        "does the type checks again for each requirement that uses the variable. Gives 404 if the ID is not found.",
         params={
             "rid": "The requirement ID",
             "fid": "The formalization ID",
@@ -316,6 +319,7 @@ class ApiFormalizationResource(Resource):
     @api_ns.response(404, "Not Found", ErrorMessageModel)
     @nocache
     @subtype_errors_to_response
+    @write_locked
     def patch(self, rid, fid):
         data = _request_data()
         if not data:
@@ -326,8 +330,9 @@ class ApiFormalizationResource(Resource):
 
     @api_ns.doc(
         description="Replaces all fields of the formalization or variable. 'data' must have all the "
-        "required fields. The server finds the subtype from the element. Gives 404 if the ID is not found, "
-        "and 400 if a required field is missing.",
+        "required fields. The server finds the subtype from the element. After a variable change, the server "
+        "does the type checks again for each requirement that uses the variable. Gives 404 if the ID is not "
+        "found, and 400 if a required field is missing.",
         params={
             "rid": "The requirement ID",
             "fid": "The formalization ID",
@@ -340,6 +345,7 @@ class ApiFormalizationResource(Resource):
     @api_ns.response(404, "Not Found", ErrorMessageModel)
     @nocache
     @subtype_errors_to_response
+    @write_locked
     def put(self, rid, fid):
         data = _request_data()
         with _subtype_write(rid, f"Replaced formalization {fid} of requirement") as ctx:
@@ -358,6 +364,7 @@ class ApiFormalizationResource(Resource):
     @api_ns.response(404, "Not Found", ErrorMessageModel)
     @nocache
     @subtype_errors_to_response
+    @write_locked
     def delete(self, rid, fid):
         with _subtype_write(rid, f"Deleted formalization {fid} from requirement") as ctx:
             SubtypeHandler.handler_for(ctx, fid).delete(ctx, fid)
@@ -371,11 +378,10 @@ def _subtype_write(rid: str, log_message: str):
     of the `with` block, yielding then returns the ctx to the block for it to be used `as` a variable
     and then then the code after running after the with ends normally, allowing us to minimize code needed
     """
-    with _SUBTYPE_WRITE_LOCK:
-        ctx = SubtypeContext.load(rid)
-        yield ctx
-        current_app.db.update()
-        add_msg_to_flask_session_log(current_app, log_message, [ctx.requirement])
+    ctx = SubtypeContext.load(rid)
+    yield ctx
+    current_app.db.update()
+    add_msg_to_flask_session_log(current_app, log_message, [ctx.requirement])
 
 
 def _request_data() -> dict:
@@ -403,6 +409,7 @@ class ApiFormalizationStoreBatch(Resource):
     @api_ns.response(404, "Not Found", ErrorMessageModel)
     @nocache
     @subtype_errors_to_response
+    @write_locked
     def post(self, rid, subtype):
         drafts = json.loads(request.form.get("data") or "[]")
         handler = SUBTYPES[subtype].handler
@@ -431,6 +438,7 @@ class ApiRequirementTag(Resource):
     @api_ns.response(404, "Not Found", ErrorMessageModel)
     @nocache
     @subtype_errors_to_response
+    @write_locked
     def put(self, rid, tag_name):
         requirement = SubtypeContext.load(rid).requirement
         all_tags: dict[str, Tag] = {t.name: t for t in current_app.db.get_objects(Tag).values()}
@@ -453,6 +461,7 @@ class ApiRequirementTag(Resource):
     @api_ns.response(404, "Not Found", ErrorMessageModel)
     @nocache
     @subtype_errors_to_response
+    @write_locked
     def delete(self, rid, tag_name):
         requirement = SubtypeContext.load(rid).requirement
         all_tags: dict[str, Tag] = {t.name: t for t in current_app.db.get_objects(Tag).values()}
@@ -533,6 +542,7 @@ class ApiMultiAddTopGuess(Resource):
     )
     @api_ns.response(200, "Success", SuccessResponseModel)
     @nocache
+    @write_locked
     def post(self):
         result = {"success": True}
         requirement_ids = request.form.get("selected_ids", "")
