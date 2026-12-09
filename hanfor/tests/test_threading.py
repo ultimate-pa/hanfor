@@ -213,8 +213,8 @@ class TestThreadHandler(TestCase):
                 break
             time.sleep(0.005)
         self.assertEqual(self.handler.get_active_count(), 6)
-        deadline = time.time() + 0.3
-        while time.time() < deadline:
+        deadline = time.time() + 2.0
+        while time.time() < deadline and not self.handler.is_idle():
             max_seen = max(max_seen, self.handler.get_active_count())
             time.sleep(0.005)
         self.assertEqual(max_seen, 6)
