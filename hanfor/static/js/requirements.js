@@ -35,7 +35,7 @@ const autosize = require("autosize/dist/autosize")
 
 // Globals
 const { SearchNode } = require("./datatables-advanced-search.js")
-const { init_simulator_tab } = require("./simulator-tab.js")
+const { init_simulator_tab } = require("../../req_simulator/static/simulator-tab.js")
 const { sendTelemetry } = require("../../telemetry/static/telemetry")
 const { enableColumnResize } = require("./column-resize.js")
 
