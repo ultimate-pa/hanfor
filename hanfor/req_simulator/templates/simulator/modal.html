@@ -2,7 +2,7 @@
     <div class="modal-dialog modal-fullscreen">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 id="simulator-modal-title" class="modal-title">
+                <h5 id="simulator-title" class="modal-title">
                     Simulator: {{ simulator.name }} <span class="lead"></span>
                 </h5>
                 <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -10,19 +10,19 @@
             <div class="modal-body">
                 <div class="container-fluid">
                     <div class="row g-2 row-spacing">
-                        {% include "simulator-modal/chart.html" %}
+                        {% include "simulator/chart.html" %}
                     </div>
                     <div class="row g-2 row-spacing">
-                        {% include "simulator-modal/transitions-table.html" %}
+                        {% include "simulator/transitions-table.html" %}
                     </div>
                     <div class="row g-2 row-spacing">
-                        {% include "simulator-modal/controls.html" %}
+                        {% include "simulator/controls.html" %}
                     </div>
                     <div class="row g-2 row-spacing">
-                        {% include "simulator-modal/variables.html" %}
+                        {% include "simulator/variables.html" %}
                     </div>
                     <div class="row g-2 row-spacing">
-                        {% include "simulator-modal/countertraces.html" %}
+                        {% include "simulator/countertraces.html" %}
                     </div>
                 </div>
             </div>

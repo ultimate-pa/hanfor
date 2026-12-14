@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Tuple, Any, Union
+from typing import Any
 
 from pysmt.environment import Environment
 from pysmt.fnode import FNode
@@ -18,24 +18,25 @@ from lib_pea.transition import PhaseSetsTransition
 from req_simulator.scenario import Scenario
 from req_simulator.utils import num_zeros
 
-
 class Simulator:
     @dataclass
     class SatResult:
-        transitions: Tuple[PhaseSetsTransition]
+        transitions: PhaseSetsTransition
         model: dict[FNode, FNode]
         guard: FNode
 
     def __init__(
         self,
+        simulator_id: str,
         smt_env: Environment,
         peas: list[PhaseSetsPea],
         scenario: Scenario | None = None,
         name: str = "unnamed",
         test: bool = False,
     ) -> None:
+        self.simulator_id = simulator_id
         self.name: str = name
-        self.scenario: Union[Scenario | None] = scenario
+        self.scenario: Scenario | None = scenario
 
         self.__smt_env: Environment = smt_env
         self.__fmgr = self.__smt_env.formula_manager
@@ -68,6 +69,22 @@ class Simulator:
             self.time_steps[-1] = self.scenario.times[len(self.times)] - self.scenario.times[len(self.times) - 1]
             for k, v in self.variables.items():
                 v[-1] = self.scenario.variables[k][len(self.times)]
+
+    def get_json_data(self) -> dict[str, Any]:
+        return {
+            "simulator_id": self.simulator_id,
+            "simulator_name": self.name,
+            "scenario": self.get_scenario(),
+            "cartesian_size": self.get_cartesian_size(),
+            "time_step": str(self.time_steps[-1]),
+            "times": self.get_times(),
+            "transitions": self.get_transitions(),
+            "variables": self.get_variables(),
+            "active_dc_phases": self.get_active_dc_phases(),
+            "models": self.get_models(),
+            "types": self.get_types(),
+            "max_results": str(self.max_results),
+        }
 
     def all_vars_are_None(self) -> bool:
         return len(self.variables) == len([k for k, v in self.variables.items() if v[-1] is None])
@@ -358,12 +375,19 @@ class Simulator:
         unsat_core = self.__smt_env.factory.get_unsat_core(clauses, solver_name=SOLVER_NAME)
         return "Unknown" if not unsat_core else "\n" + ", ".join(f.serialize() for f in unsat_core)
 
-    def step_next(self, enabled_transition_index: int) -> None:
+    def step_next(self, enabled_transition_index: int) -> str | None:
+        """Takes the transition and returns None, or returns why it is not possible and changes nothing."""
+        if not 0 <= enabled_transition_index < len(self.sat_results):
+            return (
+                f"Transition {enabled_transition_index} does not exist, "
+                f"there are {len(self.sat_results)} transitions. Run a check first."
+            )
+
         if self.scenario is not None and self.times[-1] >= self.scenario.times[-1]:
-            raise ValueError("Scenario end reached.")
+            return "Scenario end reached."
 
         if self.time_steps[-1] < 1e-5:
-            raise ValueError("Timestep is too small.")
+            return "Timestep is too small."
 
         sat_result = self.sat_results[enabled_transition_index]
 

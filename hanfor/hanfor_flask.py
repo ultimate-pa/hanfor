@@ -15,6 +15,7 @@ class HanforFlask(Flask):
     ai_addons: AiAddons
     thread_handler: ThreadHandler
     db: JsonDatabase
+    simulator_cache: dict[str, 'Simulator']
 
 
 current_app: HanforFlask = fl_current_app  # noqa

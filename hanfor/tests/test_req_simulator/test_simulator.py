@@ -116,7 +116,7 @@ class TestSimulator(TestCase):
         pea.countertrace_id = 0
 
         scenario = Scenario(smt_env).from_json_string(yaml_str)
-        simulator = Simulator(smt_env, [pea], scenario, test=True)
+        simulator = Simulator("test", smt_env, [pea], scenario, test=True)
 
         actual = False
         for i in range(len(scenario.times)):
@@ -129,7 +129,7 @@ class TestSimulator(TestCase):
                 actual = True
                 break
 
-            simulator.step_next(0)
+            self.assertIsNone(simulator.step_next(0))
 
         self.assertEqual(True, actual, msg="Error while simulating scenario.")
 
@@ -146,7 +146,7 @@ class TestSimulator(TestCase):
         pea.formalization = Formalization(fid=0)
         pea.countertrace_id = 0
 
-        simulator = Simulator(smt_env, [pea])
+        simulator = Simulator("test", smt_env, [pea])
         simulator.update_variables({expressions["R"]: fmgr.TRUE()})
 
         self.assertFalse(simulator.check_sat())

@@ -261,3 +261,57 @@ PatternsResponseModel = api_models.model(
         ),
     },
 )
+
+# Simulator
+
+SimulatorNameModel = api_models.model(
+    "Simulator Name",
+    {
+        "id": fields.String("c43d9d83-6267-40f6-ae94-c046bfe04476"),
+        "name": fields.String("My Simulator"),
+    },
+)
+
+
+
+SimulatorListModel = fields.List(Nested(SimulatorNameModel))
+
+SimulatorRequestModel = api_models.model(
+    "Simulator Request",
+    {
+        "name": fields.String(example="My Simulator"),
+        "requirements": fields.List(fields.String(example="FooXY_42")),
+    }
+)
+
+SimulatorScenarioModel = api_models.model(
+    "Simulator Scenario",
+    {
+        "times": fields.List(fields.Float(example=[0.0, 1.0, 2.0, 3.0])),
+        "variables": fields.Wildcard(fields.List(fields.Raw), example={"x": [True, True, False, False], "y": [0.0, 1.0, 2.0, 3.0]}),
+    }
+)
+
+SimulatorActiveDcPhases = api_models.model("ActiveDcPhases", {
+    "complete": fields.List(fields.String, example=["FooXY_42_0_0_1"]),
+    "exceeded": fields.List(fields.String, example=[]),
+    "waiting":  fields.List(fields.String, example=["FooXY_21_0_0_0"]),
+})
+
+SimulatorModel = api_models.model(
+    "Simulator",
+    {
+            "simulator_id": fields.String("c43d9d83-6267-40f6-ae94-c046bfe04476"),
+            "simulator_name": fields.String("My Simulator"),
+            "scenario": fields.Nested(SimulatorScenarioModel),
+            "cartesian_size": fields.Integer(example=42),
+            "time_step": fields.Float(example=3.0),
+            "times": fields.List(fields.Float(example=[0.0, 1.0, 2.0, 3.0])),
+            "transitions": fields.List(fields.String(), example=["x=False, y=4.0", "x=True, y=4.0"]),
+            "variables": fields.Wildcard(fields.List(fields.Raw), example={"x": [True, True, False, False], "y": [0.0, 1.0, 2.0, 3.0]}),
+            "active_dc_phases": fields.Nested(SimulatorActiveDcPhases),
+            "models": fields.Wildcard(fields.List(fields.Raw), example={"x": [True, True, False, False], "y": [0.0, 1.0, 2.0, 3.0]}),
+            "types": fields.Wildcard(fields.String(), example={"x":"bool", "y":"Real"}),
+            "max_results": fields.Integer(example=-1),
+    }
+)

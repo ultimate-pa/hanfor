@@ -38,54 +38,54 @@ class SimulatorRessource(Ressource):
         command = self.request.args.get("command")
 
         with self.simulator_lock(self.request.args.get("simulator_id")):
-            if command == "get_simulators":
+            if command == "get_simulators": #done
                 self.get_simulators()
 
-            if command == "get_simulator":
+            if command == "get_simulator": #done
                 self.get_simulator()
 
-            if command == "start_simulator":
+            if command == "start_simulator": #done
                 self.start_simulator()
 
-            if command == "scenario_save":
+            if command == "scenario_save": #done
                 self.scenario_save()
 
-            if command == "get_ct":
+            if command == "get_ct": # unused?
                 self.get_ct()
 
-            if command == "variable_constraints":
+            if command == "variable_constraints": # unfunctional
                 self.variable_constraints()
 
-            if command == "inconsistency_pre_check":
+            if command == "inconsistency_pre_check": # unfunctional
                 self.inconsistency_pre_check()
 
     def POST(self):
         command = self.request.form.get("command")
 
         with self.simulator_lock(self.request.form.get("simulator_id")):
-            if command == "create_simulator":
+            if command == "create_simulator":# done
                 self.create_simulator()
 
-            if command == "scenario_load":
+            if command == "scenario_load":# done
                 self.scenario_load()
 
-            if command == "scenario_exit":
+            if command == "scenario_exit":#done
                 self.scenario_exit()
 
-            if command == "step_check":
+            if command == "step_check":#done
                 self.step_check()
 
-            if command == "step_next":
+            if command == "step_next":#done
                 self.step_next()
 
-            if command == "step_back":
+            if command == "step_back":#done
                 self.step_back()
 
     def DELETE(self):
         command = self.request.form.get("command")
 
         with self.simulator_lock(self.request.form.get("simulator_id")):
-            if command == "delete_simulator":
+            if command == "delete_simulator": #done
                 self.delete_simulator()
 
     def get_simulators(self) -> None:
@@ -131,7 +131,7 @@ class SimulatorRessource(Ressource):
             tmgr.REAL(): r"^[+-]?\d*[.]?\d+$",
         }
         self.response.data["html"] = render_template(
-            "simulator-modal/modal.html",
+            "simulator/modal.html",
             simulator=simulator,
             valid_patterns=validation_patterns,
         )
@@ -173,7 +173,7 @@ class SimulatorRessource(Ressource):
                 peas.append(pea)
 
         simulator_id = uuid.uuid4().hex
-        self.simulator_cache[simulator_id] = Simulator(smt_env, peas, name=simulator_name)
+        self.simulator_cache[simulator_id] = Simulator(simulator_id, smt_env, peas, name=simulator_name)
 
         self.response.data = {"simulator_id": simulator_id, "simulator_name": simulator_name}
 
@@ -248,7 +248,7 @@ class SimulatorRessource(Ressource):
 
         simulator = self.simulator_cache[simulator_id]
         scenario = Scenario(simulator.smt_env).from_json_string(scenario_str)
-        self.simulator_cache[simulator_id] = Simulator(simulator.smt_env, simulator.peas, scenario, simulator.name)
+        self.simulator_cache[simulator_id] = Simulator(simulator_id, simulator.smt_env, simulator.peas, scenario, simulator.name)
 
         self.get_simulator()
 
@@ -304,7 +304,11 @@ class SimulatorRessource(Ressource):
             return
 
         simulator = self.simulator_cache[simulator_id]
-        simulator.step_next(int(transition_id))
+        error = simulator.step_next(int(transition_id))
+        if error is not None:
+            self.response.success = False
+            self.response.errormsg = error
+            return
         self.get_simulator()
 
     def step_back(self) -> None:

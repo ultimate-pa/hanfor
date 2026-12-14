@@ -31,7 +31,7 @@ from logs.logs import api_blueprint as logs_api
 from reports.reports import api_blueprint as reports_api
 from tools.tools import api_blueprint as tools_api
 from queries.queries import api_blueprint as queries_api
-from req_simulator import simulator_blueprint
+from req_simulator import simulator_frontend
 from tags import tags
 from statistics import statistics
 from patterns.patterns_api import patterns_ns
@@ -50,6 +50,7 @@ app = HanforFlask(__name__)
 app.config.from_pyfile("config.dist.py")
 app.config.from_object("config")
 app.db = None
+app.simulator_cache = {}
 
 # Initialize SocketIO
 socketio = SocketIO(app, **app.config["SOCKETIO_SETTINGS"])
@@ -85,7 +86,9 @@ app.register_blueprint(tools_api)
 # Quereis
 app.register_blueprint(queries_api)
 # Simulator
-app.register_blueprint(simulator_blueprint.blueprint)
+app.register_blueprint(simulator_frontend.blueprint)
+api.add_namespace(simulator_frontend.api)
+
 # Threading
 for blueprint, namespace in threading_namespace_and_blueprint:
     if blueprint:
