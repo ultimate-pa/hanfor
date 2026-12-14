@@ -70,27 +70,44 @@ class Simulator:
             for k, v in self.variables.items():
                 v[-1] = self.scenario.variables[k][len(self.times)]
 
+    @staticmethod
+    def value_to_json(value: FNode | None) -> bool | int | float | None:
+        """Converts a constant (or None for "no value") into the matching JSON value."""
+        if value is None:
+            return None
+        if value.is_bool_constant():
+            return bool(value.constant_value())
+        if value.is_int_constant():
+            return int(value.constant_value())
+        if value.is_real_constant():
+            return float(value.constant_value())
+        raise ValueError(f"Not a constant: {value}")
+
+    def history_to_json(self, history: dict[FNode, list[FNode | None]]) -> dict[str, list[bool | int | float | None]]:
+        return {str(k): [self.value_to_json(v_) for v_ in v] for k, v in history.items()}
+
     def get_json_data(self) -> dict[str, Any]:
+        """The state for the REST API, with JSON numbers and booleans instead of strings."""
         return {
             "simulator_id": self.simulator_id,
             "simulator_name": self.name,
             "scenario": self.get_scenario(),
             "cartesian_size": self.get_cartesian_size(),
-            "time_step": str(self.time_steps[-1]),
-            "times": self.get_times(),
+            "time_step": self.time_steps[-1],
+            "times": self.times.copy(),
             "transitions": self.get_transitions(),
-            "variables": self.get_variables(),
+            "variables": self.history_to_json(self.variables),
             "active_dc_phases": self.get_active_dc_phases(),
-            "models": self.get_models(),
+            "models": self.history_to_json(self.models),
             "types": self.get_types(),
-            "max_results": str(self.max_results),
+            "max_results": self.max_results,
         }
 
     def all_vars_are_None(self) -> bool:
         return len(self.variables) == len([k for k, v in self.variables.items() if v[-1] is None])
 
-    def get_cartesian_size(self) -> str:
-        return str(math.prod(len(self.peas[i].transitions[v]) for i, v in enumerate(self.current_phases[-1])))
+    def get_cartesian_size(self) -> int:
+        return math.prod(len(self.peas[i].transitions[v]) for i, v in enumerate(self.current_phases[-1]))
 
     def get_times(self) -> list[str]:
         return [str(v) for v in self.times]
@@ -102,6 +119,15 @@ class Simulator:
         return {str(k): [str(v_) for v_ in v] for k, v in self.variables.items()}
 
     def get_scenario(self) -> dict[str, Any] | None:
+        if self.scenario is None:
+            return None
+
+        return {
+            "times": [float(t) for t in self.scenario.times],
+            "variables": self.history_to_json(self.scenario.variables),
+        }
+
+    def get_scenario_str(self) -> dict[str, Any] | None:
         if self.scenario is None:
             return None
 
@@ -146,7 +172,16 @@ class Simulator:
 
         return result
 
-    def get_transitions(self):
+    def get_transitions(self) -> list[dict[str, Any]]:
+        results = []
+
+        for r in self.sat_results:
+            results.append({str(k): self.value_to_json(v) for k, v in r.model.items() if self.variables[k][-1] is None})
+
+        return results
+
+
+    def get_transitions_str(self):
         results = []
 
         for sat_result in self.sat_results:

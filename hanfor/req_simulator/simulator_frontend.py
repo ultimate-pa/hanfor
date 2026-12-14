@@ -15,8 +15,16 @@ from req_simulator.scenario import Scenario
 from req_simulator.simulator import Simulator
 from ressources.simulator_ressource import SimulatorRessource  # TODO move this class to some better place
 from hanfor_flask import current_app, nocache
-from lib_core.api_models import SimulatorListModel, SimulatorNameModel, ErrorMessageModel, SimulatorRequestModel, \
-    SimulatorModel
+from lib_core.api_models import (
+    ErrorMessageModel,
+    SimulatorCheckRequestModel,
+    SimulatorCreateRequestModel,
+    SimulatorListModel,
+    SimulatorModel,
+    SimulatorNameModel,
+    SimulatorNextRequestModel,
+    SimulatorScenarioModel,
+)
 
 blueprint = Blueprint("simulator", __name__, template_folder="templates", url_prefix="/simulator")
 
@@ -36,7 +44,7 @@ class ApiSimulators(Resource):
         """Get all Simulator Names"""
         return [{"id": k, "name": v.name} for k, v in current_app.simulator_cache.copy().items()], 200
 
-    @api.expect(SimulatorRequestModel)
+    @api.expect(SimulatorCreateRequestModel)
     @api.response(200, "Success", SimulatorNameModel)
     @api.response(400, "Bad Request", ErrorMessageModel)
     def post(self):
@@ -134,7 +142,7 @@ class ApiSimulatorModal(Resource):
 @api.route("/<string:simulator_id>/scenario")
 class ApiSimulatorScenario(Resource):
 
-    @api.response(200, "Success")
+    @api.response(200, "Success", SimulatorScenarioModel)
     @api.response(404, "Not Found")
     def get(self, simulator_id: str):
         """Get Simulator Scenario"""
@@ -144,7 +152,7 @@ class ApiSimulatorScenario(Resource):
         scenario = Scenario(simulator.smt_env, simulator.times, {k: v for k, v in simulator.models.items()})
         return scenario.to_object(), 200
 
-    # @api.expect(SimulatorRequestModel)
+    @api.expect(SimulatorScenarioModel)
     @api.response(200, "Success", SimulatorModel)
     @api.response(400, "Bad Request", ErrorMessageModel)
     @api.response(404, "Not Found")
@@ -153,12 +161,11 @@ class ApiSimulatorScenario(Resource):
         if simulator_id not in current_app.simulator_cache:
             return None, 404
         simulator = current_app.simulator_cache[simulator_id]
-        scenario_str = request.json.get("scenario_str", "")
 
-        if scenario_str == "":
-            return {"error": "Bad Request", "message": "No scenario given."}, 400
+        if not isinstance(request.json, dict) or "head" not in request.json or "data" not in request.json:
+            return {"error": "Bad Request", "message": "The scenario needs a head and data."}, 400
 
-        scenario = Scenario(simulator.smt_env).from_json_string(scenario_str)
+        scenario = Scenario(simulator.smt_env).from_object(request.json)
         new_simulator = Simulator(simulator_id, simulator.smt_env, simulator.peas, scenario, simulator.name)
         current_app.simulator_cache[simulator_id] = new_simulator
 
@@ -177,7 +184,7 @@ class ApiSimulatorScenario(Resource):
 
 @api.route("/<string:simulator_id>/check")
 class ApiSimulatorCheck(Resource):
-    # @api.expect(SimulatorRequestModel)
+    @api.expect(SimulatorCheckRequestModel)
     @api.response(200, "Success", SimulatorModel)
     @api.response(400, "Bad Request", ErrorMessageModel)
     @api.response(404, "Not Found")
@@ -234,7 +241,7 @@ class ApiSimulatorCheck(Resource):
 
 @api.route("/<string:simulator_id>/next")
 class ApiSimulatorNext(Resource):
-    # @api.expect(SimulatorRequestModel)
+    @api.expect(SimulatorNextRequestModel)
     @api.response(200, "Success", SimulatorModel)
     @api.response(400, "Bad Request", ErrorMessageModel)
     @api.response(404, "Not Found")
@@ -261,7 +268,6 @@ class ApiSimulatorNext(Resource):
 
 @api.route("/<string:simulator_id>/back")
 class ApiSimulatorBack(Resource):
-    # @api.expect(SimulatorRequestModel)
     @api.response(200, "Success", SimulatorModel)
     @api.response(400, "Bad Request", ErrorMessageModel)
     @api.response(404, "Not Found")

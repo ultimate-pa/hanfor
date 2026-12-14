@@ -272,46 +272,125 @@ SimulatorNameModel = api_models.model(
     },
 )
 
-
-
 SimulatorListModel = fields.List(Nested(SimulatorNameModel))
 
-SimulatorRequestModel = api_models.model(
-    "Simulator Request",
+SimulatorCreateRequestModel = api_models.model(
+    "Simulator Create Request",
     {
-        "name": fields.String(example="My Simulator"),
-        "requirements": fields.List(fields.String(example="FooXY_42")),
-    }
+        "name": fields.String(default="unnamed", example="My Simulator"),
+        "requirement_ids": fields.List(fields.String, required=True, example=["FooXY_42", "FooXY_43"]),
+    },
+)
+
+SimulatorCheckRequestModel = api_models.model(
+    "Simulator Check Request",
+    {
+        "time_step": fields.Float(required=True, example=0.5),
+        "max_results": fields.Integer(required=True, example=-1, description="-1 for no limit."),
+        "variables": fields.Wildcard(
+            fields.Raw,
+            required=True,
+            description="Values for the next step, null leaves a variable unconstrained.",
+            example={"x": True, "y": 2.5},
+        ),
+    },
+)
+
+SimulatorNextRequestModel = api_models.model(
+    "Simulator Next Request",
+    {
+        "transition_id": fields.Integer(
+            required=True, example=0, description="Index into transitions of the last check."
+        )
+    },
+)
+
+SimulatorScenarioVariableModel = api_models.model(
+    "Simulator Scenario Variable",
+    {
+        "type": fields.String("Bool", required=True, enum=["Bool", "Int", "Real"]),
+        "values": fields.List(
+            fields.Raw, required=True, description="One value per time in head.times.", example=[True, True, False]
+        ),
+    },
 )
 
 SimulatorScenarioModel = api_models.model(
     "Simulator Scenario",
     {
-        "times": fields.List(fields.Float(example=[0.0, 1.0, 2.0, 3.0])),
-        "variables": fields.Wildcard(fields.List(fields.Raw), example={"x": [True, True, False, False], "y": [0.0, 1.0, 2.0, 3.0]}),
-    }
+        "head": fields.Nested(
+            api_models.model(
+                "Simulator Scenario Head",
+                {
+                    "duration": fields.Float(2.0, required=True, description="End time of the scenario."),
+                    "times": fields.List(
+                        fields.Float, required=True, description="Start time of each step.", example=[0.0, 0.5, 1.5]
+                    ),
+                },
+            ),
+            required=True,
+        ),
+        "data": fields.Wildcard(
+            fields.Nested(SimulatorScenarioVariableModel),
+            required=True,
+            description="One entry per variable.",
+            example={
+                "x": {"type": "Bool", "values": [True, True, False]},
+                "y": {"type": "Real", "values": [0.0, 2.5, 4.5]},
+            },
+        ),
+    },
 )
 
-SimulatorActiveDcPhases = api_models.model("ActiveDcPhases", {
-    "complete": fields.List(fields.String, example=["FooXY_42_0_0_1"]),
-    "exceeded": fields.List(fields.String, example=[]),
-    "waiting":  fields.List(fields.String, example=["FooXY_21_0_0_0"]),
-})
+SimulatorActiveDcPhasesModel = api_models.model(
+    "Simulator Active DC Phases",
+    {
+        "complete": fields.List(fields.String, example=["FooXY_42_0_0_1"]),
+        "exceeded": fields.List(fields.String, example=[]),
+        "waiting": fields.List(fields.String, example=["FooXY_21_0_0_0"]),
+    },
+)
 
 SimulatorModel = api_models.model(
     "Simulator",
     {
-            "simulator_id": fields.String("c43d9d83-6267-40f6-ae94-c046bfe04476"),
-            "simulator_name": fields.String("My Simulator"),
-            "scenario": fields.Nested(SimulatorScenarioModel),
-            "cartesian_size": fields.Integer(example=42),
-            "time_step": fields.Float(example=3.0),
-            "times": fields.List(fields.Float(example=[0.0, 1.0, 2.0, 3.0])),
-            "transitions": fields.List(fields.String(), example=["x=False, y=4.0", "x=True, y=4.0"]),
-            "variables": fields.Wildcard(fields.List(fields.Raw), example={"x": [True, True, False, False], "y": [0.0, 1.0, 2.0, 3.0]}),
-            "active_dc_phases": fields.Nested(SimulatorActiveDcPhases),
-            "models": fields.Wildcard(fields.List(fields.Raw), example={"x": [True, True, False, False], "y": [0.0, 1.0, 2.0, 3.0]}),
-            "types": fields.Wildcard(fields.String(), example={"x":"bool", "y":"Real"}),
-            "max_results": fields.Integer(example=-1),
-    }
+        "simulator_id": fields.String("c43d9d83-6267-40f6-ae94-c046bfe04476"),
+        "simulator_name": fields.String("My Simulator"),
+        "scenario": fields.Nested(
+            api_models.model(
+                "Simulator Loaded Scenario",
+                {
+                    "times": fields.List(fields.Float, example=[0.0, 0.5, 1.5, 2.0]),
+                    "variables": fields.Wildcard(
+                        fields.List(fields.Raw),
+                        example={"x": [None, True, True, False], "y": [None, 0.0, 2.5, 4.5]},
+                    ),
+                },
+            ),
+            allow_null=True,
+            description="null if no scenario is loaded.",
+        ),
+        "cartesian_size": fields.Integer(42),
+        "time_step": fields.Float(0.5),
+        "times": fields.List(fields.Float, example=[0.0, 0.5]),
+        "transitions": fields.List(
+            fields.Wildcard(fields.Raw),
+            description="Possible next steps found by the last check; one entry per transition id. "
+            "Each entry holds the values the solver chose for the variables without an input value.",
+            example=[{"x": False, "y": 4.5}, {}],
+        ),
+        "variables": fields.Wildcard(
+            fields.List(fields.Raw),
+            description="Input values per step; null means no value was given.",
+            example={"x": [None, True], "y": [None, 2.5]},
+        ),
+        "active_dc_phases": fields.Nested(SimulatorActiveDcPhasesModel),
+        "models": fields.Wildcard(
+            fields.List(fields.Raw),
+            description="Values of the variables per step, as chosen by the solver.",
+            example={"x": [None, True], "y": [None, 2.5]},
+        ),
+        "types": fields.Wildcard(fields.String, example={"x": "Bool", "y": "Real"}),
+        "max_results": fields.Integer(-1),
+    },
 )

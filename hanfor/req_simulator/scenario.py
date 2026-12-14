@@ -68,7 +68,7 @@ class Scenario:
             "Real": lambda v: self.__fmgr.Real(v),
         }
 
-        self.times = object["head"]["times"] + [object["head"]["duration"]]
+        self.times = [float(t) for t in object["head"]["times"] + [object["head"]["duration"]]]
         self.variables = {
             var_map[v["type"]](k): [None] + [const_map[v["type"]](vv) for vv in v["values"]]
             for k, v in object["data"].items()
