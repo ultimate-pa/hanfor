@@ -18,6 +18,7 @@ from lib_pea.transition import PhaseSetsTransition
 from req_simulator.scenario import Scenario
 from req_simulator.utils import num_zeros
 
+
 class Simulator:
     @dataclass
     class SatResult:
@@ -70,6 +71,24 @@ class Simulator:
             for k, v in self.variables.items():
                 v[-1] = self.scenario.variables[k][len(self.times)]
 
+    def scenario_error(self, scenario: Any) -> str | None:
+        """Returns why the scenario (in the format of Scenario.to_object) does not fit this simulator, or None."""
+        error = Scenario.format_error(scenario)
+        if error is not None:
+            return error
+
+        missing = [str(v) for v in self.variables if str(v) not in scenario["data"]]
+        if missing:
+            return f"The scenario has no values for: {', '.join(missing)}"
+
+        # A name that is already a symbol of another type cannot be redefined.
+        symbols = {s.symbol_name(): s for s in self.__fmgr.get_all_symbols()}
+        for name, variable in scenario["data"].items():
+            if name in symbols and str(symbols[name].symbol_type()) != variable["type"]:
+                return f"Variable {name} is {symbols[name].symbol_type()}, not {variable['type']}."
+
+        return None
+
     @staticmethod
     def value_to_json(value: FNode | None) -> bool | int | float | None:
         """Converts a constant (or None for "no value") into the matching JSON value."""
@@ -94,11 +113,11 @@ class Simulator:
             "scenario": self.get_scenario(),
             "cartesian_size": self.get_cartesian_size(),
             "time_step": self.time_steps[-1],
-            "times": self.times.copy(),
+            "times": self.get_times(),
             "transitions": self.get_transitions(),
-            "variables": self.history_to_json(self.variables),
+            "variables": self.get_variables(),
             "active_dc_phases": self.get_active_dc_phases(),
-            "models": self.history_to_json(self.models),
+            "models": self.get_models(),
             "types": self.get_types(),
             "max_results": self.max_results,
         }
@@ -109,13 +128,19 @@ class Simulator:
     def get_cartesian_size(self) -> int:
         return math.prod(len(self.peas[i].transitions[v]) for i, v in enumerate(self.current_phases[-1]))
 
-    def get_times(self) -> list[str]:
+    def get_times(self) -> list[float]:
+        return self.times.copy()
+
+    def get_times_str(self) -> list[str]:
         return [str(v) for v in self.times]
 
     def get_types(self) -> dict[str, str]:
         return {str(k): str(k.symbol_type()) for k in self.variables}
 
-    def get_variables(self) -> dict[str, list[str]]:
+    def get_variables(self) -> dict[str, list[bool | int | float | None]]:
+        return self.history_to_json(self.variables)
+
+    def get_variables_str(self) -> dict[str, list[str]]:
         return {str(k): [str(v_) for v_ in v] for k, v in self.variables.items()}
 
     def get_scenario(self) -> dict[str, Any] | None:
@@ -136,7 +161,10 @@ class Simulator:
             "variables": {str(k): [str(v_) for v_ in v] for k, v in self.scenario.variables.items()},
         }
 
-    def get_models(self) -> dict[str, list[str]]:
+    def get_models(self) -> dict[str, list[bool | int | float | None]]:
+        return self.history_to_json(self.models)
+
+    def get_models_str(self) -> dict[str, list[str]]:
         return {str(k): [str(v_) for v_ in v] for k, v in self.models.items()}
 
     def get_active_dc_phases(self) -> dict[str, list[str]]:
@@ -179,7 +207,6 @@ class Simulator:
             results.append({str(k): self.value_to_json(v) for k, v in r.model.items() if self.variables[k][-1] is None})
 
         return results
-
 
     def get_transitions_str(self):
         results = []

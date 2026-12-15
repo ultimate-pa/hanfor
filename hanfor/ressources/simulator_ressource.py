@@ -5,6 +5,7 @@ import time
 import uuid
 from contextlib import nullcontext
 
+import yaml
 from flask import render_template
 from pysmt.environment import Environment
 
@@ -18,6 +19,7 @@ from lib_pea.req_to_pea import (
 from lib_pea.utils import strtobool
 from req_simulator.scenario import Scenario
 from req_simulator.simulator import Simulator
+from req_simulator.utils import parse_json_or_yaml_string
 from ressources import Ressource
 
 
@@ -38,54 +40,54 @@ class SimulatorRessource(Ressource):
         command = self.request.args.get("command")
 
         with self.simulator_lock(self.request.args.get("simulator_id")):
-            if command == "get_simulators": #done
+            if command == "get_simulators":
                 self.get_simulators()
 
-            if command == "get_simulator": #done
+            if command == "get_simulator":
                 self.get_simulator()
 
-            if command == "start_simulator": #done
+            if command == "start_simulator":
                 self.start_simulator()
 
-            if command == "scenario_save": #done
+            if command == "scenario_save":
                 self.scenario_save()
 
-            if command == "get_ct": # unused?
+            if command == "get_ct":  # unused?
                 self.get_ct()
 
-            if command == "variable_constraints": # unfunctional
+            if command == "variable_constraints":  # unfunctional
                 self.variable_constraints()
 
-            if command == "inconsistency_pre_check": # unfunctional
+            if command == "inconsistency_pre_check":  # unfunctional
                 self.inconsistency_pre_check()
 
     def POST(self):
         command = self.request.form.get("command")
 
         with self.simulator_lock(self.request.form.get("simulator_id")):
-            if command == "create_simulator":# done
+            if command == "create_simulator":
                 self.create_simulator()
 
-            if command == "scenario_load":# done
+            if command == "scenario_load":
                 self.scenario_load()
 
-            if command == "scenario_exit":#done
+            if command == "scenario_exit":
                 self.scenario_exit()
 
-            if command == "step_check":#done
+            if command == "step_check":
                 self.step_check()
 
-            if command == "step_next":#done
+            if command == "step_next":
                 self.step_next()
 
-            if command == "step_back":#done
+            if command == "step_back":
                 self.step_back()
 
     def DELETE(self):
         command = self.request.form.get("command")
 
         with self.simulator_lock(self.request.form.get("simulator_id")):
-            if command == "delete_simulator": #done
+            if command == "delete_simulator":
                 self.delete_simulator()
 
     def get_simulators(self) -> None:
@@ -108,11 +110,11 @@ class SimulatorRessource(Ressource):
             "scenario": simulator.get_scenario_str(),
             "cartesian_size": str(simulator.get_cartesian_size()),
             "time_step": str(simulator.time_steps[-1]),
-            "times": simulator.get_times(),
+            "times": simulator.get_times_str(),
             "transitions": simulator.get_transitions_str(),
-            "variables": simulator.get_variables(),
+            "variables": simulator.get_variables_str(),
             "active_dc_phases": simulator.get_active_dc_phases(),
-            "models": simulator.get_models(),
+            "models": simulator.get_models_str(),
             "types": simulator.get_types(),
             "max_results": str(simulator.max_results),
         }
@@ -171,6 +173,11 @@ class SimulatorRessource(Ressource):
                 pea.formalization = f
                 pea.countertrace_id = i
                 peas.append(pea)
+
+        if len(peas) <= 0:
+            self.response.success = False
+            self.response.errormsg = "None of the selected requirements has a formalization that can be simulated."
+            return
 
         simulator_id = uuid.uuid4().hex
         self.simulator_cache[simulator_id] = Simulator(simulator_id, smt_env, peas, name=simulator_name)
@@ -246,9 +253,24 @@ class SimulatorRessource(Ressource):
             self.response.errormsg = "No scenario given."
             return
 
+        try:
+            scenario_object = parse_json_or_yaml_string(scenario_str)
+        except yaml.YAMLError as e:
+            self.response.success = False
+            self.response.errormsg = f"The scenario is no valid JSON or YAML: {e}"
+            return
+
         simulator = self.simulator_cache[simulator_id]
-        scenario = Scenario(simulator.smt_env).from_json_string(scenario_str)
-        self.simulator_cache[simulator_id] = Simulator(simulator_id, simulator.smt_env, simulator.peas, scenario, simulator.name)
+        error = simulator.scenario_error(scenario_object)
+        if error is not None:
+            self.response.success = False
+            self.response.errormsg = error
+            return
+
+        scenario = Scenario(simulator.smt_env).from_object(scenario_object)
+        self.simulator_cache[simulator_id] = Simulator(
+            simulator_id, simulator.smt_env, simulator.peas, scenario, simulator.name
+        )
 
         self.get_simulator()
 

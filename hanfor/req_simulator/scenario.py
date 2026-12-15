@@ -52,6 +52,47 @@ class Scenario:
 
         return result
 
+    @staticmethod
+    def format_error(object: Any) -> str | None:
+        """Returns what is wrong with a scenario in the format of to_object, or None if from_object can read it."""
+
+        def is_number(v: Any) -> bool:
+            return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+        value_checks = {
+            "Bool": lambda v: isinstance(v, bool) or v in (0, 1) and is_number(v),
+            "Int": lambda v: isinstance(v, int) and not isinstance(v, bool),
+            "Real": is_number,
+        }
+
+        if not isinstance(object, dict) or not isinstance(object.get("head"), dict):
+            return "The scenario needs a head with duration and times."
+        if not isinstance(object.get("data"), dict):
+            return "The scenario needs data with the values of the variables."
+
+        times = object["head"].get("times")
+        duration = object["head"].get("duration")
+        if not isinstance(times, list) or len(times) <= 0 or not all(is_number(t) for t in times):
+            return "head.times must be a non-empty list of numbers."
+        if not is_number(duration):
+            return "head.duration must be a number."
+        if times[0] != 0:
+            return "head.times must start at 0."
+        if any(a >= b for a, b in zip(times, times[1:] + [duration])):
+            return "head.times must be increasing and smaller than head.duration."
+
+        for name, variable in object["data"].items():
+            if not isinstance(variable, dict) or variable.get("type") not in value_checks:
+                return f"Variable {name} needs a type, one of {', '.join(value_checks)}."
+            values = variable.get("values")
+            if not isinstance(values, list) or len(values) != len(times):
+                return f"Variable {name} needs one value per time in head.times ({len(times)})."
+            wrong = [v for v in values if not value_checks[variable["type"]](v)]
+            if wrong:
+                return f"Variable {name} has values that are not {variable['type']}: {wrong}"
+
+        return None
+
     def from_object(self, object: Any) -> Scenario | None:
         if object is None:
             return None

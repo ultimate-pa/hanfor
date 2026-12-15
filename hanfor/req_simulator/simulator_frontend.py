@@ -83,6 +83,12 @@ class ApiSimulators(Resource):
                 pea.countertrace_id = i
                 peas.append(pea)
 
+        if len(peas) <= 0:
+            return {
+                "error": "Bad Request",
+                "message": "None of the selected requirements has a formalization that can be simulated.",
+            }, 400
+
         simulator_id = str(uuid.uuid4())
         current_app.simulator_cache[simulator_id] = Simulator(simulator_id, smt_env, peas, name=name)
 
@@ -109,6 +115,7 @@ class ApiSimulator(Resource):
             return None, 404
         return None, 204
 
+
 @api.route("/<string:simulator_id>/modal")
 class ApiSimulatorModal(Resource):
 
@@ -125,11 +132,14 @@ class ApiSimulatorModal(Resource):
             tmgr.INT(): r"^[+-]?\d+$",
             tmgr.REAL(): r"^[+-]?\d*[.]?\d+$",
         }
-        return render_template(
-            "simulator/modal.html",
-            simulator=simulator,
-            valid_patterns=validation_patterns,
-        ), 200
+        return (
+            render_template(
+                "simulator/modal.html",
+                simulator=simulator,
+                valid_patterns=validation_patterns,
+            ),
+            200,
+        )
 
 
 @api.route("/<string:simulator_id>/scenario")
@@ -155,8 +165,9 @@ class ApiSimulatorScenario(Resource):
             return None, 404
         simulator = current_app.simulator_cache[simulator_id]
 
-        if not isinstance(request.json, dict) or "head" not in request.json or "data" not in request.json:
-            return {"error": "Bad Request", "message": "The scenario needs a head and data."}, 400
+        error = simulator.scenario_error(request.json)
+        if error is not None:
+            return {"error": "Bad Request", "message": error}, 400
 
         scenario = Scenario(simulator.smt_env).from_object(request.json)
         new_simulator = Simulator(simulator_id, simulator.smt_env, simulator.peas, scenario, simulator.name)
@@ -231,6 +242,7 @@ class ApiSimulatorCheck(Resource):
         logging.debug(f"Did sat-check. Took {time.time() - start} sec")
 
         return simulator.get_json_data(), 200
+
 
 @api.route("/<string:simulator_id>/next")
 class ApiSimulatorNext(Resource):
