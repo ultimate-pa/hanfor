@@ -39,10 +39,16 @@ def index():
 
 @api.route("")
 class ApiSimulators(Resource):
+    @api.param("name", "Only return the simulators with this name.", _in="query")
     @api.response(200, "Success", SimulatorListModel)
     def get(self):
-        """Get all Simulator Names"""
-        return [{"id": k, "name": v.name} for k, v in current_app.simulator_cache.copy().items()], 200
+        """Get all Simulator Names, optionally filtered by name"""
+        name = request.args.get("name")
+        return [
+            {"id": k, "name": v.name}
+            for k, v in current_app.simulator_cache.copy().items()
+            if name is None or v.name == name
+        ], 200
 
     @api.expect(SimulatorCreateRequestModel)
     @api.response(200, "Success", SimulatorNameModel)
@@ -81,19 +87,6 @@ class ApiSimulators(Resource):
         current_app.simulator_cache[simulator_id] = Simulator(simulator_id, smt_env, peas, name=name)
 
         return {"id": simulator_id, "name": name}, 200
-
-
-@api.route("/byname/<string:name>")
-class ApiSimulatorByName(Resource):
-
-    @api.response(200, "Success", SimulatorNameModel)
-    @api.response(404, "Not Found")
-    def get(self, name: str):
-        """Get a Simulator by Names"""
-        for k, v in current_app.simulator_cache.copy().items():
-            if v.name == name:
-                return {"id": k, "name": v.name}, 200
-        return None, 404
 
 
 @api.route("/<string:simulator_id>")
